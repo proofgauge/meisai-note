@@ -17,17 +17,17 @@
     <button id="undo" class="hbtn" disabled aria-keyshortcuts="Control+Z"><span class="ico" aria-hidden="true">↶</span>戻る</button>
     <button id="redo" class="hbtn" disabled aria-keyshortcuts="Control+Y"><span class="ico" aria-hidden="true">↷</span>進む</button>
   </div>
-  <div class="tools"><span id="filestate" class="filestate"></span><button id="bigtoggle" class="btn small sec" aria-pressed="false">文字を大きく</button></div>
+  <div class="tools"><button id="gbackbtn" class="btn small sec" data-act="gback" hidden>← 元の画面にもどる</button><div id="hseg" class="seg hseg" role="group" aria-label="手引きの詳しさ" hidden><button data-act="gmode" data-m="short"><b>簡潔版</b></button><button data-act="gmode" data-m="long"><b>詳しい版</b></button></div><button id="helpbtn" class="btn small sec" data-act="screenhelp" title="いま見ている画面の説明を、手引きで開きます">？ この画面の読み方</button><span id="filestate" class="filestate"></span><button id="bigtoggle" class="btn small sec" aria-pressed="false">文字を大きく</button></div>
 </header>
 <nav class="tabs noprint" id="tabs" aria-label="画面">
-  <button data-tab="home">ホーム</button><button data-tab="intake">入れる</button><button data-tab="txns">確かめる<span class="badge" hidden></span></button><button data-tab="kakei">家計簿</button><button data-tab="journal">仕事の帳簿</button><button data-tab="export">書き出す</button><button data-tab="settings">設定</button>
+  <button data-tab="home">ホーム</button><button data-tab="intake">入れる</button><button data-tab="txns">確かめる<span class="badge" hidden></span></button><button data-tab="kakei">家計簿</button><button data-tab="journal">仕事の帳簿</button><button data-tab="export">書き出す</button><button data-tab="settings">設定</button><button data-tab="guide">手引き</button>
 </nav>
 <main id="main" tabindex="-1"></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="cmenu" class="cmenu" role="menu" aria-label="この明細の操作" hidden></div>
 <div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><button class="mclose" data-act="close" aria-label="閉じる">×</button><div id="modal-body"></div></div></div>
 <input type="file" id="f-any" accept=".csv,.txt,.tsv,.json,.jpg,.jpeg,.png,.pdf,.heic,text/csv,text/plain,application/json,image/*,application/pdf" multiple hidden>
-<footer class="foot noprint">明細ノート v0.2.0 · 通信しません（データはこのパソコンの中だけ） · MIT License · proofgauge</footer>
+<footer class="foot noprint">明細ノート v0.3.0 · 通信しません（データはこのパソコンの中だけ） · MIT License · proofgauge</footer>
 <script>/*SCRIPTS*/</script>
 </body>
 </html>

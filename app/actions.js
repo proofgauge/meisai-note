@@ -131,7 +131,7 @@
     if (fmt === 'meisai-ocr') { MN.receipt.checkOcrFile(obj); const r = ocrToCandidates(obj); if (!r.out.length) throw new Error('読み取れた件がありませんでした' + (r.errs.length ? ': ' + r.errs[0] : '')); return App.openReview(r.out, '写真・PDF の読み取り結果（' + obj.files.length + 'ファイル）', r.errs.length ? ' 読めなかったファイル: ' + r.errs.join(' / ') : '', 'ocr'); }
     if (fmt === 'meisai-note-rules') return importRules(obj);
     if (fmt === 'meisai-ocr-settings') throw new Error('これは読み取り係用の設定ファイルです。meisai-ocr.exe の横に置いてください');
-    if (/shinkoku/.test(String(fmt || '')) || obj.medical) throw new Error('これは申告ノート用のファイルです。申告ノートの「ファイルから」で開いてください');
+    if (/shinkoku/.test(String(fmt || '')) || obj.medical) throw new Error('これは申告ノート用のファイルです。申告ノートの「写真やファイルから入れる」などで開いてください');
     throw new Error('明細ノートで使うファイルではないようです');
   }
   // CSV・貼り付けの確認（同じ期間の明細があれば「足す / 入れ替える」を聞く）

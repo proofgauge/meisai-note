@@ -74,6 +74,17 @@ const personas = [
     await c.shot('2_ホーム');
     await c.tap('確かめる', '「次にやること」の大きいボタンを押す', '#main');
     await c.jargon('確かめる画面');
+    // v0.3: 画面の意味が分からないので「この画面の読み方」を押す（手引き）
+    await c.tap('この画面の読み方', '何をする画面か分からないので、右上の「この画面の読み方」を押す');
+    if (!(await c.see('簡潔版', '#main')) || !(await c.see('詳しい版', '#main'))) c.stuck.push({ step: '手引き', problem: '「簡潔版」「詳しい版」の切り替えが見つからない' });
+    if (!(await c.b.eval('/確かめる/.test((document.querySelector(".gstep.hl")||{}).innerText||"")'))) c.stuck.push({ step: '手引き', problem: '「確かめる」の画面で押したのに、確かめる方法の説明が最初に出ない' });
+    await c.shot('3_手引き（簡潔版）');
+    await c.tap('詳しい版', '説明が足りないので「詳しい版」を押す', '.top');
+    if (!(await c.b.eval('/よくある間違い/.test(document.querySelector("#main").innerText)'))) c.stuck.push({ step: '手引き', problem: '詳しい版にしても「よくある間違い」が出ない' });
+    await c.shot('4_手引き（詳しい版）');
+    await c.tap('簡潔版', '長いので「簡潔版」に戻す', '.top');
+    await c.tap('元の画面', '読み終わったので、元の画面にもどる', '.top');
+    if (!(await c.b.eval('App.tab==="txns"'))) c.stuck.push({ step: '手引き', problem: '「元の画面にもどる」で確かめる画面に戻らない' });
     // 1件の費目を直す（操作ボタンから。右クリックは使わない）
     const firstIn = await c.b.eval('!!document.querySelector("#main tbody tr[data-id]")?.classList.contains("in")');
     await c.tap('操作', '1行目の操作ボタンを押す', '#main tbody');
@@ -86,6 +97,11 @@ const personas = [
     const t = await c.toast(); if (!/戻しました/.test(t)) c.stuck.push({ step: '戻る', problem: '戻したことが分からない: ' + t });
     await c.tap('家計簿', '家計簿を見る'); await c.jargon('家計簿'); await c.shot('3_家計簿');
     await c.tap('印刷する', '家計簿を印刷する');
+    // v0.3: 「振替」の意味が分からないので、手引きで探す
+    await c.tap('手引き', '「振替」の意味を知りたい', '.tabs');
+    await c.type('#g-q', 'ふりかえ', '「ふりかえ」と入れる');
+    if (!(await c.b.eval('/お金の置き場所を変えただけ/.test(document.querySelector("#g-body").innerText)'))) c.stuck.push({ step: '手引き', problem: '「ふりかえ」で探しても、振替の意味が出ない' });
+    await c.shot('5_手引きで言葉を探す');
     await c.tap('ホーム', 'ホームへ');
     await c.tap('控えをダウンロード', 'ノートの控えを取る', '#main');
     if (await c.b.eval('!document.querySelector("[data-tab=journal]").hidden')) c.stuck.push({ step: 'タブ', problem: '家計だけなのに「仕事の帳簿」のタブが出ている' });
@@ -108,7 +124,24 @@ const personas = [
     await c.tap('操作', '操作ボタン', '#main tbody'); await c.tap('仕事の割合を変える', '仕事の割合');
     await c.tap('30%', '30% を選ぶ');
     await c.tap('仕事の帳簿', '仕事の帳簿を見る'); await c.jargon('仕事の帳簿'); await c.shot('2_仕事の帳簿');
+    // v0.3: 仕訳の意味が分からない → 手引き。家事按分は、ひらがなで探す
+    await c.tap('この画面の読み方', '「使い道」「出どころ」って何？ と思って、読み方を開く');
+    if (!(await c.b.eval('(document.querySelector(".gstep.hl")||{id:""}).id==="gs-boki-read"'))) c.stuck.push({ step: '手引き', problem: '仕事の帳簿の画面で押したのに、仕事の帳簿の読み方が最初に出ない' });
+    await c.tap('詳しい版', '詳しく知りたい', '.top');
+    await c.shot('3_手引き（仕事の帳簿の読み方）');
+    await c.type('#g-q', 'かじあんぶん', 'ひらがなで「かじあんぶん」と探す');
+    if (!(await c.see('考え方と、根拠の残し方', '#main'))) c.stuck.push({ step: '手引き', problem: '「かじあんぶん」で、家事按分の手順が出ない' });
+    await c.tap('考え方と、根拠の残し方', '見つかった「家事按分の考え方」を開く', '#main');
+    if (!(await c.b.eval('/一行/.test((document.querySelector(".gstep.hl")||{}).innerText||"")'))) c.stuck.push({ step: '手引き', problem: '家事按分の手順が開かない' });
+    await c.shot('4_手引き（家事按分）');
+    await c.tap('手引き', '白色と青色のどちらにするか知りたいので、手引きの一覧へ', '.tabs');
+    await c.tap('白色と青色の違い', '「白色と青色の違い・保存期間」を開く', '#main');
+    if (!(await c.see('保存期間', '#main'))) c.stuck.push({ step: '手引き', problem: '保存期間が見つからない' });
+    await c.tap('簡潔版', '要点だけにする', '.top');
     await c.tap('書き出す', '書き出す', '.tabs');
+    await c.tap('この画面の読み方', '申告ノートへの渡し方を確かめる');
+    if (!(await c.b.eval('(document.querySelector(".gstep.hl")||{id:""}).id==="gs-handoff-what"'))) c.stuck.push({ step: '手引き', problem: '書き出す画面で押したのに、申告ノートへの渡し方が出ない' });
+    await c.tap('元の画面', '元の画面にもどる', '.top');
     await c.tap('申告ノートへ渡すファイルを作る', '申告ノートへ渡す');
     await c.tap('弥生', '弥生会計用に書き出す');
     await c.jargon('書き出す画面');

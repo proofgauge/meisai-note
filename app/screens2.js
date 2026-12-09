@@ -46,7 +46,7 @@
   App.screens.export = function () {
     const st = App.state, biz = App.useBiz(), med = st.txns.filter((t) => t.medical && t.dir === 'out').length, B = biz ? MN.ledger.businessTotals(st) : null;
     return '<div class="card next"><h2>申告ノートへ渡す</h2>' +
-      '<button class="nextbtn" data-act="exp" data-kind="shinkokuHandoff"><b>申告ノートへ渡すファイルを作る</b><span>中身: 医療費 ' + med + '件' + (biz ? '・仕事の収入 ' + yen(B.income) + '・経費 ' + yen(B.expense) + '（分類ごとの合計）' : '') + '。申告ノートの「ファイルから」で読み込みます</span></button>' +
+      '<button class="nextbtn" data-act="exp" data-kind="shinkokuHandoff"><b>申告ノートへ渡すファイルを作る</b><span>中身: 医療費 ' + med + '件' + (biz ? '・仕事の収入 ' + yen(B.income) + '・経費 ' + yen(B.expense) + '（分類ごとの合計）' : '') + '。申告ノートの「医療費」の「写真やファイルから入れる」（仕事の分は「売上・経費」の「明細ノートなどの書き出しを読み込む」）で読み込みます</span></button>' +
       '<p class="muted small">医療費にしたい明細は、「確かめる」の「操作 → 申告ノートへ送る印」で選びます。ファイルは「ダウンロード」フォルダに保存します。</p></div>' +
       '<div class="grid">' +
       '<div class="card"><h2>家計簿</h2><p class="row"><button class="btn" data-act="printkakei">家計簿を印刷する</button><button class="btn sec" data-act="exp" data-kind="kakeiCsv">表計算ソフト用（CSV）</button></p></div>' +

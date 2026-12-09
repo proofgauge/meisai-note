@@ -44,3 +44,26 @@
 | RapidOCR（Apache-2.0）、PP-OCRv6 の ONNX モデル同梱 | https://github.com/RapidAI/RapidOCR 、rapidocr 3.10.1 の配布物の MODEL_LICENSES.md |
 | PaddleOCR（モデルの元、Apache-2.0） | https://github.com/PaddlePaddle/PaddleOCR |
 | 比較した NDLOCR-Lite | https://github.com/ndl-lab/ndlocr-lite |
+
+## 手引き（v0.3、画面の「手引き」）
+手引きの文章は、すべてこのプロジェクトのオリジナルです（本や他のツールの文章・コードは写していません）。事実の確認は、下の公式の案内で行いました（2026-12-10 に確認）。税務の個別の助言ではありません（税理士法第52条）。
+
+| 手引きの内容 | 出典 | 使った事実 |
+|---|---|---|
+| 帳簿の記帳・保存期間（白色・青色）・仕訳の考え方・事業主貸／事業主借 | 国税庁「帳簿の記帳のしかた」 https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/kichou03.pdf | 白色: 法定帳簿7年・任意帳簿5年・書類5年／青色: 帳簿7年・決算関係書類と現金預金取引等関係書類7年（前々年分の事業所得・不動産所得が300万円以下は5年）・その他書類5年／数え始めは翌年3月15日の翌日／電子で受け取った請求書等は電子のまま保存 |
+| 青色の複式簿記・仕訳・総勘定元帳 | 国税庁「記帳のしかた」冊子（青色申告）令和8年5月1日現在 https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/0023005-091_01.pdf | 仕訳は取引を勘定科目に振り分けて借方・貸方に書く／借方・貸方の増減の約束 |
+| 白色の記帳・保存制度 | 国税庁「記帳のしかた」冊子（白色申告）令和8年5月1日現在 https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/0023005-091_02.pdf | 事業所得等がある全ての白色申告者に記帳と保存が必要／保存期間 |
+| 青色申告制度・特別控除 | 国税庁 タックスアンサー No.2070 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2070.htm 、No.2072 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2072.htm | 青色申告ができるのは不動産所得・事業所得・山林所得／特別控除は最高55万円（電子帳簿保存またはe-Tax申告で最高65万円）、それ以外は最高10万円／帳簿書類は原則7年（請求書・見積書・納品書・送り状などは5年）／確定申告期限は翌年3月15日（令和8年4月1日現在） |
+| 開業届・青色申告承認申請書の期限 | 国税庁「開業する場合」 https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/annai/42.htm 、A1-5 https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/annai/04.htm 、A1-8 https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/shinkoku/annai/09.htm | 開業届は事業開始の日の属する年分の確定申告期限まで（「開業日から1か月以内」とは書かない）／青色申告承認申請書は3月15日まで、1月16日以降の開業は開業の日から2か月以内／期限が土日祝なら翌日 |
+| 家事按分（家事関連費） | 国税庁 タックスアンサー No.2210 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2210.htm | 業務に必要な部分を明らかに区分できる場合のその部分だけが必要経費。割合の数字は決められていない（割合の例は、このプロジェクトの説明用の例） |
+| 減価償却・10万円 | 国税庁 タックスアンサー No.2100 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm | 10万円以上は減価償却の対象になることがある |
+| 医療費控除の案内先 | 国税庁 タックスアンサー No.1120 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1120.htm | 対象かどうかの判断は国税庁の案内へ（このノートは判断しない） |
+| インボイス | 国税庁 タックスアンサー No.6498 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6498.htm | 登録番号T＋13桁 |
+| 家計簿の費目 | 総務省統計局「家計調査 収支項目分類」 https://www.stat.go.jp/data/kakei/koumoku/bunrui2025.html | 費目の分け方の元 |
+| 弥生の取り込み手順 | 弥生 サポート情報「仕訳データを取り込む（インポート）方法」 https://support.yayoi-kk.co.jp/faq_Subcontents.html?page_id=18043 、「インポートデータの記述形式」 https://support.yayoi-kk.co.jp/subcontents.html?page_id=18545 | 取引→仕訳日記帳→ファイル→インポート／取り込み後に元へ戻せない・重複しても警告なし（バックアップを先に） |
+| freee の取り込み手順 | freee ヘルプ「仕訳のインポート」 https://support.freee.co.jp/hc/ja/articles/50792412666137 | 振替伝票→インポート（取り込みの種類・列・無視する行・科目の自動対応づけ）。**どの取り込み方法がこのファイルの形に合うかは、実機で未確認（要確認）** |
+| マネーフォワードの取り込み手順 | MF ヘルプ「仕訳帳のインポート」 https://biz.moneyforward.com/support/account/guide/import-books/ib01.html | 会計帳簿→仕訳帳→インポート／「確認」「追加」「変換」／赤い行をなくして保存／取引日は操作中の会計年度内 |
+| 申告書の作成先 | 国税庁「確定申告書等作成コーナー」 https://www.keisan.nta.go.jp/ | 申告書そのものは作成コーナー等で作る |
+| 個別の税務相談をしない根拠 | 税理士法（昭和26年法律第237号）第52条 https://laws.e-gov.go.jp/law/326AC1000000237 | 税理士でない者は、税理士業務（税務相談を含む）を行ってはならない。手引きは一般的な説明にとどめる |
+
+**確かめられなかったこと（手引きでは「要確認」と書いた）**: 弥生・freee・マネーフォワードの画面操作は、公式ヘルプの文章をもとにしたもので、実際のソフトでは取り込んでいません。電子帳簿保存法の細かい要件、青色申告の承認申請の期限を過ぎた場合の扱い、55万円・65万円の控除に必要な書類の細部は、手引きでは詳しく書かず、国税庁のページを案内しています。申告ノートの画面の言葉（「写真やファイルから入れる」「明細ノートなどの書き出しを読み込む」）は、同じ作業場所の申告ノートのソースを読んで合わせました（版が変わると変わります）。

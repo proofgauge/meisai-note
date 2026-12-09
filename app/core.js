@@ -145,6 +145,7 @@
     const tx = $('#tabs [data-tab="txns"] .badge'); if (tx) { tx.textContent = s.weak || ''; tx.hidden = !s.weak; }
     $('#tabs [data-tab="journal"]').hidden = !App.useBiz();
     $('#tabs').hidden = !(st.started || s.count);
+    const hb = $('#helpbtn'); if (hb) hb.hidden = App.tab === 'guide'; if (App.guideBar) App.guideBar();
   }
   App.header = header;
   function render() {

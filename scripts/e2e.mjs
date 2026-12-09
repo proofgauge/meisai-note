@@ -371,6 +371,13 @@ try {
 
   // 練習用の家族で画面写真
   await b.eval('localStorage.clear()'); await b.goto(url); await b.waitFor('!!document.querySelector("[data-act=demo]")');
+  // v0.3: はじめの画面でも「この画面の読み方」が使える
+  ok('はじめの画面にも「この画面の読み方」が出ている', await b.eval('(()=>{const h=document.querySelector("#helpbtn");return !!h&&!h.hidden&&h.offsetHeight>=44&&/この画面の読み方/.test(h.textContent)})()'));
+  await b.click('#helpbtn'); await sleep(250);
+  ok('はじめの画面で押すと、「家計簿の始め方」の最初の手順が開く', await b.eval('App.tab==="guide"&&!!document.querySelector("#gs-kakeibo-start.hl")&&/家計簿の始め方と続け方/.test(document.querySelector("#g-body").textContent)'));
+  ok('手引きを開くと、ページの一番上に「元の画面にもどる」と「簡潔版／詳しい版」がいつも見える', await b.eval('(()=>{const k=document.querySelector("#gbackbtn"),h=document.querySelector("#hseg");return !k.hidden&&!h.hidden&&k.getBoundingClientRect().top<100&&k.offsetHeight>=44})()'));
+  await b.click('#gbackbtn'); await sleep(150);
+  ok('「元の画面にもどる」で、はじめの質問に戻る', await b.eval('!!document.querySelector("[data-act=demo]")'));
   await b.click('[data-act="demo"]'); await sleep(400);
   await b.click('[data-tab="home"]'); await sleep(150); await snap(path.join(shots, '00-ホーム（次にやること）.png'));
   await b.eval('App.filter={month:"",account:"",only:false,q:"",page:0}'); await b.click('[data-tab="txns"]'); await sleep(150); await snap(path.join(shots, '05-確かめる.png'));
@@ -380,7 +387,118 @@ try {
   await b.click('[data-tab="journal"]'); await sleep(150); await snap(path.join(shots, '09-仕事の帳簿.png'));
   await b.click('[data-tab="intake"]'); await sleep(150); await snap(path.join(shots, '02-入れる（1つの入口）.png'));
 
-  ok('操作のあいだ、外部への通信が1件も起きていない', externalBefore.length === 0 && external.filter((u) => !/example\.com/.test(u)).length === 0, external.slice(0, 5).join(' '));
+  // ================= v0.3 手引き =================
+  const GD = MN.guide;
+  await b.eval('App.setUi("big",false);App.setUi("guideMode","short")');
+  await b.click('[data-tab="guide"]'); await sleep(200);
+  ok('「手引き」の画面が開き、手引き5つと用語集が並ぶ（個人事業もあるとき）', (await b.eval('document.querySelectorAll(".gcardbtn").length')) === GD.GUIDES.length + 1, String(await b.eval('document.querySelectorAll(".gcardbtn").length')));
+  ok('手引きの画面では「この画面の読み方」ボタンを隠す（二重にならない）', await b.eval('document.querySelector("#helpbtn").hidden'));
+  ok('初めは「簡潔版」で、切り替えの2ボタンが見える（押された側が分かる）', await b.eval('(()=>{const bs=[...document.querySelectorAll(".gtools .seg button")];const hs=[...document.querySelectorAll("#hseg button")];return hs.length===2&&hs.every(x=>x.offsetHeight>=44&&x.getBoundingClientRect().top<100)&&bs.length===2&&bs[0].getAttribute("aria-pressed")==="true"&&bs[1].getAttribute("aria-pressed")==="false"&&bs.every(x=>x.offsetHeight>=48)})()'));
+  await snap(path.join(shots, '13-手引き（一覧）.png'));
+  // 画面ごとの「この画面の読み方」
+  const helpMap = [['home', 'kakeibo', 'start'], ['intake', 'kakeibo', 'intake'], ['txns', 'kakeibo', 'check'], ['kakei', 'kakeibo', 'monthly'], ['journal', 'boki', 'read'], ['export', 'handoff', 'what'], ['settings', 'kakeibo', 'protect']];
+  const gbad = [];
+  for (const [tab, g, st] of helpMap) {
+    await b.click('[data-tab="' + tab + '"]'); await sleep(120);
+    const h = await b.eval('(()=>{const h=document.querySelector("#helpbtn");return h&&!h.hidden?h.offsetHeight:0})()');
+    if (h < 44) { gbad.push(tab + ':ボタンが無い/小さい'); continue; }
+    await b.click('#helpbtn'); await sleep(250);
+    const hit = await b.eval('(()=>{const e=document.querySelector(".gstep.hl");return e?e.id:""})()');
+    const back = await b.eval('!document.querySelector("#gbackbtn").hidden');
+    if (hit !== 'gs-' + g + '-' + st) gbad.push(tab + '→' + hit);
+    if (!back) gbad.push(tab + ':戻るボタンなし');
+    await b.click('#gbackbtn'); await sleep(120);
+    if ((await b.eval('App.tab')) !== tab) gbad.push(tab + ':元の画面に戻らない');
+  }
+  ok('全ての画面で「この画面の読み方」が、その画面の手引きの該当の手順を開き、元の画面へ戻れる', gbad.length === 0, gbad.join(' / '));
+  // 簡潔版と詳しい版
+  const sizes = {};
+  for (const g of GD.GUIDES) for (const m of ['short', 'long']) {
+    const r = await b.eval('(()=>{App.setUi("guideMode",' + J(m) + ');App.openGuide(' + J(g.id) + ');const st=[...document.querySelectorAll(".gstep")];return {n:st.length,len:document.querySelector("#g-body").innerText.length,short:st.every(x=>x.querySelectorAll(".gshort li").length>=2),mis:st.every(x=>!!x.querySelector(".gmis")),iff:st.every(x=>!!x.querySelector(".giff")),terms:st.every(x=>!!x.querySelector(".gterms")),sum:st.every(x=>!!x.querySelector(".gsum"))}})()');
+    sizes[g.id + m] = r;
+  }
+  const guideBad = [];
+  for (const g of GD.GUIDES) {
+    const S = sizes[g.id + 'short'], L = sizes[g.id + 'long'];
+    if (S.n !== g.steps.length || L.n !== g.steps.length) guideBad.push(g.id + ':手順の数');
+    if (!S.short || S.mis || S.iff) guideBad.push(g.id + ':簡潔版の作り');
+    if (!L.mis || !L.iff || !L.terms || !L.sum) guideBad.push(g.id + ':詳しい版に「間違い・こんなとき・言葉」がない');
+    if (L.len < S.len * 1.8) guideBad.push(g.id + ':詳しい版が短い ' + S.len + '/' + L.len);
+  }
+  ok('全ての手引きが「簡潔版」と「詳しい版」の両方で表示され、詳しい版には「よくある間違い・こんなときは・言葉の意味」が全手順にある', guideBad.length === 0, guideBad.join(' / '));
+  // 切り替えを覚える
+  await b.eval('App.setUi("guideMode","short");App.openGuide("aoshiro","keep")'); await sleep(200);
+  await b.click('#hseg button[data-m="long"]'); await sleep(200);
+  ok('「詳しい版」を押すと切り替わり、同じ手順の位置のまま（印の付いた手順）で表示される', await b.eval('(()=>{const e=document.querySelector(".gstep.hl");return !!e&&e.id==="gs-aoshiro-keep"&&!!e.querySelector(".gmis")&&document.querySelector("#hseg button.on").dataset.m==="long"})()'));
+  await b.goto(url); await b.waitFor('!!document.querySelector("#tabs")'); await sleep(200);
+  ok('選んだ「詳しい版」は、ページを開き直しても覚えている', (await b.eval('App.ui.guideMode')) === 'long');
+  await b.click('[data-tab="guide"]'); await sleep(150);
+  ok('開き直したあとも、「詳しい版」のボタンが押された状態', await b.eval('document.querySelector("#hseg button.on").dataset.m==="long"&&document.querySelector(".gtools .seg button.on").dataset.m==="long"'));
+  await b.eval('App.setUi("guideMode","short")');
+  // 検索
+  await b.click('[data-tab="guide"]'); await sleep(150);
+  await b.setValue('#g-q', 'かじあんぶん'); await sleep(150);
+  ok('ひらがなで「かじあんぶん」と入れると、「家事按分」の手順と用語が見つかる', await b.eval('(()=>{const t=document.querySelector("#g-body").innerText;return /家事按分/.test(t)&&/考え方と、根拠の残し方/.test(t)})()'));
+  await b.setValue('#g-q', 'ホゾン'); await sleep(150);
+  ok('カタカナ「ホゾン」でも、保存期間の手順が見つかる', await b.eval('/保存期間/.test(document.querySelector("#g-body").innerText)'));
+  await b.setValue('#g-q', '通信費'); await sleep(150);
+  ok('「通信費」で、勘定科目の説明が出る', await b.eval('/通信費/.test(document.querySelector("#g-body").innerText)&&/勘定科目/.test(document.querySelector("#g-body").innerText)'));
+  await b.setValue('#g-q', 'ぜんぜんない言葉zzz'); await sleep(150);
+  ok('見つからないときは、やさしい案内が出る', await b.eval('/見つかりませんでした/.test(document.querySelector("#g-body").innerText)'));
+  await b.click('[data-act="gclear"]'); await sleep(150);
+  ok('「消す」で、手引きの一覧に戻る', await b.eval('document.querySelectorAll(".gcardbtn").length>=5&&document.querySelector("#g-q").value===""'));
+  // 結果から手引きを開く
+  await b.setValue('#g-q', '事業主貸'); await sleep(150);
+  await b.eval('document.querySelector("#g-body [data-act=gopen][data-g=boki]").click()'); await sleep(300);
+  ok('検索結果を押すと、その手順が開き、印が付く', await b.eval('(()=>{const e=document.querySelector(".gstep.hl");return !!e&&/gs-boki-/.test(e.id)})()'));
+  // 印刷
+  await b.eval('window.__pc=0;window.print=()=>{window.__pc++}');
+  await b.click('[data-act="gprint"]');
+  ok('「この手引きを印刷する」で、印刷の画面を呼び出す', (await b.eval('window.__pc')) === 1);
+  const printCheck = async (m) => {
+    await b.eval('App.setUi("guideMode",' + J(m) + ');App.openGuide("aoshiro","keep")'); await sleep(200);
+    await b.send('Emulation.setEmulatedMedia', { media: 'print' }); await sleep(150);
+    const r = await b.eval('(()=>{const d=(s)=>{const e=document.querySelector(s);return !e||getComputedStyle(e).display==="none"||e.getClientRects().length===0};return {seg:d(".seg"),tools:d(".gtools"),top:d(".top"),tabs:d("#tabs"),pr:getComputedStyle(document.querySelector(".printonly")).display!=="none"&&document.querySelector(".printonly").innerText.includes(' + J(m === 'long' ? '詳しい版' : '簡潔版') + '),step:!d("#gs-aoshiro-keep"),btn:[...document.querySelectorAll("#g-body button")].every(x=>getComputedStyle(x).display==="none")}})()');
+    await b.send('Emulation.setEmulatedMedia', { media: '' });
+    return r;
+  };
+  for (const m of ['short', 'long']) { const r = await printCheck(m); ok('印刷の見た目（' + (m === 'long' ? '詳しい版' : '簡潔版') + '）: 操作のボタンや目次は出ず、版の名前と本文だけが出る', Object.values(r).every(Boolean), J(r)); }
+  await b.eval('App.setUi("guideMode","short")');
+  // 大きい文字・小さい画面
+  await b.eval('App.setUi("big",true);App.setUi("guideMode","long");App.openGuide("boki","kamoku")'); await sleep(250);
+  const gbig = await b.eval('(()=>({fs:parseFloat(getComputedStyle(document.querySelector(".glong p")).fontSize),ov:document.documentElement.scrollWidth-document.documentElement.clientWidth}))()');
+  ok('「文字を大きく」のとき、手引きの文字も大きくなる（21px以上）', gbig.fs >= 21, J(gbig));
+  ok('大きい文字でも、横にはみ出さない', gbig.ov <= 1, J(gbig));
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: true }); await sleep(250);
+  const gsmall = await b.eval('(()=>{const gbad=[...document.querySelectorAll("#g-body .tbl")].filter(t=>t.scrollWidth>t.clientWidth+1&&getComputedStyle(t).overflowX==="visible").length;return {ov:document.documentElement.scrollWidth-document.documentElement.clientWidth,gbad}})()');
+  ok('スマホの幅でも、ページ全体は横にはみ出さない（表は表の中でスクロール）', gsmall.ov <= 1 && gsmall.gbad === 0, J(gsmall));
+  await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await b.eval('App.setUi("big",false);App.setUi("guideMode","short")');
+  // 手引きの文章が「画面にある」と言っている言葉は、実際に画面にある
+  let pageText = '';
+  for (const tab of ['home', 'intake', 'txns', 'kakei', 'journal', 'export', 'settings']) { await b.click('[data-tab="' + tab + '"]'); await sleep(120); pageText += await b.eval('document.body.innerText+" "+[...document.querySelectorAll("[title],[aria-label]")].map(e=>(e.title||"")+" "+(e.getAttribute("aria-label")||"")).join(" ")'); }
+  await b.click('[data-tab="txns"]'); await sleep(120);
+  await b.eval('App.detail(App.state.txns.find(t=>t.dir==="out"&&!t.medical).id)'); await sleep(200); pageText += await modalText(); await b.eval('App.close()');
+  const missing = GD.UI_REFS.filter((x) => !pageText.includes(x));
+  ok('手引きが名前を出している画面の言葉（' + GD.UI_REFS.length + '個）が、実際の画面にある', missing.length === 0, missing.join(' / '));
+  // 家計だけのとき
+  await b.eval('App.state.settings.mode="household";App.guideView.showBiz=false;App.openGuide(null)'); await sleep(200);
+  const hh = await b.eval('({n:document.querySelectorAll(".gcardbtn").length,btn:!!document.querySelector("[data-act=gbiz]")})');
+  ok('「家計だけ」のときは、個人事業の手引きを隠して（3つ）、見る方法を案内する', hh.n === 3 && hh.btn, J(hh));
+  await b.click('[data-act="gbiz"]'); await sleep(150);
+  ok('「個人事業の手引きも見る」で、全て（6つ）出る', (await b.eval('document.querySelectorAll(".gcardbtn").length')) === GD.GUIDES.length + 1);
+  await b.eval('App.state.settings.mode="both";App.guideView.showBiz=false');
+  // 画面写真（簡潔版・詳しい版）
+  await b.eval('App.setUi("guideMode","short");App.openGuide("boki","kaji","kakei")'); await sleep(350); await snap(path.join(shots, '11-手引き（簡潔版）.png'));
+  await b.eval('App.setUi("guideMode","long");App.openGuide("boki","kaji","kakei")'); await sleep(350); await snap(path.join(shots, '12-手引き（詳しい版）.png'));
+  await b.eval('App.setUi("guideMode","short");App.openGuide("boki","kamoku","kakei")'); await sleep(350); await snap(path.join(shots, '14-手引き（勘定科目の表）.png'));
+  await b.eval('App.openGuide("glossary",null,"kakei")'); await sleep(250); await snap(path.join(shots, '15-手引き（用語集）.png'));
+  await b.eval('App.setUi("guideMode","short");App.openGuide("boki",null,"journal");window.scrollTo(0,0)'); await sleep(300); await snap(path.join(shots, '16-手引き（上の部分と切り替え）.png'));
+  await b.eval('App.setUi("guideMode","long");App.openGuide("aoshiro","diff","kakei");'); await sleep(350); await snap(path.join(shots, '18-手引き（白色と青色・詳しい版）.png'));
+  await b.click('[data-tab="txns"]'); await sleep(250); await snap(path.join(shots, '17-この画面の読み方ボタン（確かめる）.png'));
+  await b.eval('App.setUi("guideMode","short")');
+
+    ok('操作のあいだ、外部への通信が1件も起きていない', externalBefore.length === 0 && external.filter((u) => !/example\.com/.test(u)).length === 0, external.slice(0, 5).join(' '));
   ok('画面のエラーが出ていない', errors.length === 0, errors.slice(0, 3).join(' / '));
 } catch (err) {
   ok('途中で止まらない', false, err.stack || err.message);

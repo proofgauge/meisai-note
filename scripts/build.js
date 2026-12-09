@@ -4,8 +4,8 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
-const ORDER = ['util', 'guard', 'sjis', 'statement', 'receipt', 'schema', 'categories', 'classify', 'ledger', 'exports', 'model', 'grok', 'history', 'demo'];
-const APP = ['app/core.js', 'app/screens.js', 'app/screens2.js', 'app/actions.js'];
+const ORDER = ['util', 'guard', 'sjis', 'statement', 'receipt', 'schema', 'categories', 'classify', 'ledger', 'exports', 'model', 'grok', 'history', 'guide', 'demo'];
+const APP = ['app/core.js', 'app/screens.js', 'app/screens2.js', 'app/actions.js', 'app/guide.js'];
 const safe = (s) => s.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--');
 const code = ORDER.map((n) => '/* ---- src/' + n + '.js ---- */\n' + read('src/' + n + '.js')).join('\n');
 const data = '/* ---- grok/meisai-import.schema.json ---- */\nMN.importSchema = ' + JSON.stringify(JSON.parse(read('grok/meisai-import.schema.json'))) + ';';
