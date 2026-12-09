@@ -1,0 +1,116 @@
+{
+ "m1-card-receipt-scan.png": {
+  "out": [
+   {
+    "kind": "card",
+    "raw": "4111 1111 1111 1111"
+   },
+   {
+    "kind": "keep",
+    "raw": "T1234567890123"
+   }
+  ]
+ },
+ "m1-card-receipt-photo.jpg": {
+  "out": [
+   {
+    "kind": "card",
+    "raw": "4111 1111 1111 1111"
+   },
+   {
+    "kind": "keep",
+    "raw": "T1234567890123"
+   }
+  ]
+ },
+ "m2-mynumber-notice-scan.png": {
+  "out": [
+   {
+    "kind": "mynumber",
+    "raw": "1234 5678 9018"
+   },
+   {
+    "kind": "mynumber",
+    "raw": "9876 5432 1042",
+    "alone": true
+   }
+  ]
+ },
+ "m2-mynumber-notice-photo.jpg": {
+  "out": [
+   {
+    "kind": "mynumber",
+    "raw": "1234 5678 9018"
+   },
+   {
+    "kind": "mynumber",
+    "raw": "9876 5432 1042",
+    "alone": true
+   }
+  ]
+ },
+ "m3-login-memo-scan.png": {
+  "out": [
+   {
+    "kind": "secret",
+    "raw": "2468"
+   },
+   {
+    "kind": "secret",
+    "raw": "aB3x9K"
+   },
+   {
+    "kind": "secret",
+    "raw": "1357"
+   },
+   {
+    "kind": "secret",
+    "raw": "321"
+   },
+   {
+    "kind": "keep",
+    "raw": "取引番号 123456789012"
+   }
+  ]
+ },
+ "m3-login-memo-photo.jpg": {
+  "out": [
+   {
+    "kind": "secret",
+    "raw": "2468"
+   },
+   {
+    "kind": "secret",
+    "raw": "aB3x9K"
+   },
+   {
+    "kind": "secret",
+    "raw": "1357"
+   },
+   {
+    "kind": "secret",
+    "raw": "321"
+   },
+   {
+    "kind": "keep",
+    "raw": "取引番号 123456789012"
+   }
+  ]
+ },
+ "m4-card-statement-scan.png": {
+  "out": [
+   {
+    "kind": "card",
+    "raw": "5555 5555 5555 4444"
+   }
+  ]
+ },
+ "m4-card-statement-photo.jpg": {
+  "out": [
+   {
+    "kind": "card",
+    "raw": "5555 5555 5555 4444"
+   }
+  ]
+ }
+}

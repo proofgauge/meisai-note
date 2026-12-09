@@ -49,19 +49,32 @@
     App.state = JSON.parse(x.snap); App.changed({ noSnap: true }); App.toast(x.label + 'をやり直しました');
   };
   // ---- 保存: ブラウザの中（すぐ）・自動の控え（数分ごと）・ファイル（選んだときだけ）
-  let saveTimer = null, fileTimer = null, lastSnapAt = 0;
+  let saveTimer = null, fileTimer = null, lastSnapAt = 0, saveGen = 0;
   App.changed = function (opts) {
     opts = opts || {};
+    const gen = saveGen;
     MN.guard.setOptions(App.state.settings.mask);
     App.dirty = true;
-    clearTimeout(saveTimer); saveTimer = setTimeout(saveLocal, 200);
+    clearTimeout(saveTimer); saveTimer = setTimeout(() => { if (gen === saveGen) saveLocal(); }, 200);
     if (!opts.noSnap && Date.now() - lastSnapAt > 3 * 60 * 1000) { App.snapshot('自動'); }
-    if (App.fileHandle && App.fileStatus === 'on') { clearTimeout(fileTimer); fileTimer = setTimeout(App.writeFile, 1200); }
+    if (App.fileHandle && App.fileStatus === 'on') { const h = App.fileHandle; clearTimeout(fileTimer); fileTimer = setTimeout(() => { if (gen === saveGen) App.writeFile(h); }, 1200); }
     if (opts.render !== false) render();
     else header();
   };
   function saveLocal() { try { localStorage.setItem(KEY, MN.model.serialize(App.state)); } catch (err) { App.toast('ブラウザの中に保存できませんでした。「控えをダウンロード」で保存してください', 8000); } header(); }
   App.saveNow = saveLocal;
+  // 控えも含めて完全に消す: ブラウザの中のノート・控え・自動保存の覚えを消し、戻る・進むの記録も消す（元に戻せない）
+  App.wipeAll = async function () {
+    saveGen++; clearTimeout(saveTimer); clearTimeout(fileTimer);
+    App.fileHandle = null; App.fileStatus = 'none'; App.lastFileSave = null;
+    try { localStorage.removeItem(KEY); localStorage.removeItem(SNAP_KEY); } catch (e) { /* 何もしない */ }
+    try { await new Promise((ok) => { const r = indexedDB.deleteDatabase('meisai-note'); r.onsuccess = r.onerror = r.onblocked = () => ok(); }); } catch (e) { /* 何もしない */ }
+    App.hist = MN.history.createHistory(80);
+    App.state = MN.model.create(new Date().getFullYear());
+    App.dirty = false; App.review = null; App.queue = []; App.tab = 'home';
+    App.close(); App.render();
+    App.toast('控えも含めて完全に消しました。はじめの画面に戻りました', 6000);
+  };
   App.snapshots = function () { try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } };
   App.snapshot = function (label) {
     if (!App.state || !App.state.txns) return;
@@ -91,9 +104,11 @@
     if (remember) { try { await idbSet('fileHandle', h); } catch (e) { /* 覚えられなくても今回は使える */ } }
     await App.writeFile(); App.toast('「' + (h.name || 'ファイル') + '」に自動で保存します', 5000);
   };
-  App.writeFile = async function () {
-    if (!App.fileHandle) return;
-    try { const w = await App.fileHandle.createWritable(); await w.write(MN.model.serialize(App.state)); await w.close(); App.lastFileSave = now(); App.dirty = false; App.fileStatus = 'on'; }
+  App.writeFile = async function (h) {
+    h = h || App.fileHandle;
+    if (!h || h !== App.fileHandle) return;
+    const data = MN.model.serialize(App.state);
+    try { const w = await h.createWritable(); await w.write(data); await w.close(); if (h !== App.fileHandle) return; App.lastFileSave = now(); App.dirty = false; App.fileStatus = 'on'; }
     catch (err) { App.fileStatus = 'paused'; App.toast('ファイルに保存できませんでした。「自動保存を再開」を押してください', 7000); }
     header();
   };

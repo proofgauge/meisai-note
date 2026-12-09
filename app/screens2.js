@@ -72,7 +72,10 @@
       '<p class="muted small">「戻る」「進む」は画面の上にいつもあります（Ctrl+Z / Ctrl+Y でも）。消した明細はゴミ箱に入ります。数分ごとと毎日、自動で控えを取っています。</p>' +
       '<h3>締めて鍵をかける</h3><p class="muted small">済んだ月や年に鍵をかけると、うっかり変えることがなくなります。鍵はいつでも外せます。</p>' +
       '<div class="row"><label>期間 <select id="lock-period"><option value="' + st.year + '">' + st.year + '年まるごと</option>' + [...Array(12).keys()].map((i) => { const p = st.year + '-' + String(i + 1).padStart(2, '0'); return '<option value="' + p + '">' + (i + 1) + '月</option>'; }).join('') + '</select></label><button class="btn sec" data-act="lock">締めて鍵をかける</button></div>' +
-      (L.length ? '<ul class="locks">' + L.map((p) => '<li>🔒 ' + e(p.length === 4 ? p + '年' : (+p.slice(5)) + '月') + ' <button class="btn small ghost" data-act="unlock" data-p="' + e(p) + '">鍵を外す</button></li>').join('') + '</ul>' : '') + '</div>';
+      (L.length ? '<ul class="locks">' + L.map((p) => '<li>🔒 ' + e(p.length === 4 ? p + '年' : (+p.slice(5)) + '月') + ' <button class="btn small ghost" data-act="unlock" data-p="' + e(p) + '">鍵を外す</button></li>').join('') + '</ul>' : '') +
+      '<h3>このパソコンの記録を消す</h3><ul class="delopts">' +
+      '<li><button class="btn ghost" data-act="reset">記録を全部消す（戻せる）</button><span class="muted small">明細・口座・覚えた店を消します。消したあとでも「戻る」や「前の状態に戻す」で戻せます。</span></li>' +
+      '<li><button class="btn danger" data-act="wipe">控えも含めて完全に消す</button><span class="muted small">ノート・ゴミ箱・自動の控え（前の状態に戻す）と、ファイルへの自動保存の覚えを、このブラウザから全部消します。<b>これは戻せません。</b></span></li></ul></div>';
   }
   App.screens.settings = function () {
     const st = App.state, used = new Set(st.txns.map((t) => t.accountId)), biz = App.useBiz();

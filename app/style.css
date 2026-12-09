@@ -71,3 +71,4 @@ details summary{cursor:pointer;color:var(--acc);min-height:36px}
 .pill{display:inline-flex;gap:6px;align-items:center;margin:2px 8px 2px 0}
 @media (max-width:720px){.rc{grid-template-columns:1fr}.rc img{max-width:100%}.top{padding:8px 10px}.hbtn{min-width:84px}.sub{display:none}}
 @media print{.noprint,.tabs,.top,.foot,button,.skip{display:none!important}body{background:#fff;font-size:12px}.card{border:0}.tbl{max-height:none;overflow:visible}}
+.delopts{list-style:none;padding:0;margin:6px 0 0}.delopts li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line2)}

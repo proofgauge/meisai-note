@@ -254,7 +254,7 @@
   };
   // ---- ボタン
   App.bind = function () {
-    document.addEventListener('click', (ev) => {
+    document.addEventListener('click', async (ev) => {
       const t = ev.target.closest('[data-act],[data-go],[data-tab],[data-page]'); if (!t || t.disabled) return;
       if (t.closest('#cmenu')) return;
       if (t.dataset.tab) return App.go(t.dataset.tab);
@@ -319,7 +319,16 @@
           case 'savealloc': { const a = {}; $$('[data-alloc]').forEach((el) => { if (el.value !== '') a[el.dataset.alloc] = Math.max(0, Math.min(100, Math.round(+el.value))); }); let n = 0; App.mutate('仕事の割合の設定', (st) => { st.settings.allocation = a; n = MN.classify.reclassifyAll(st); return true; }); App.toast('割合を保存しました（まだ確かめていない ' + n + '件に当てました）', 0, undoAction); break; }
           case 'exprules': App.download('明細ノート_覚えた店.json', new TextEncoder().encode(JSON.stringify({ format: 'meisai-note-rules', version: 1, rules: App.state.rules, allocation: App.state.settings.allocation }, null, 1)), 'application/json'); break;
           case 'nextyear': { const y = App.state.year + 1; App.confirm(y + '年のノートに切り替えますか？', '今の ' + App.state.year + '年のノートの控えを「ダウンロード」フォルダに保存してから、口座・覚えた店・割合を引き継いだ ' + y + '年のノートに切り替えます。', '切り替える', () => { App.backup(); App.snapshot(App.state.year + '年の最後'); App.mutate(y + '年への切り替え', () => { App.state = MN.model.nextYear(App.state); App.state.settings.started = true; return true; }, { render: false }); App.go('home'); App.toast(y + '年のノートにしました', 0, undoAction); }); break; }
-          case 'reset': App.confirm('このパソコンの記録を全部消しますか？', 'ブラウザの中の明細ノートを、はじめの状態に戻します。ファイルに保存した控えは消えません。', '全部消す', () => { App.snapshot('全部消す前'); App.mutate('全部消す操作', () => { App.state = MN.model.create(new Date().getFullYear()); return true; }, { render: false, noSnap: true }); App.go('home'); App.toast('消しました', 0, undoAction); }, true); break;
+          case 'reset': App.confirm('記録を全部消しますか？', 'ブラウザの中の明細ノートを、はじめの状態に戻します。ファイルに保存した控えは消えません。', '全部消す', () => { App.snapshot('記録を全部消す前'); App.mutate('全部消す操作', () => { App.state = MN.model.create(new Date().getFullYear()); return true; }, { render: false, noSnap: true }); App.go('home'); App.toast('消しました', 0, undoAction); }, true); break;
+          case 'wipe': App.modal('<h2>控えも含めて完全に消す</h2><p>このブラウザに保存されている、明細ノートの<b>ノート・ゴミ箱・自動の控え（前の状態に戻す）</b>と、<b>ファイルへの自動保存の覚え</b>を全部消します。</p>' +
+            '<p class="bad"><b>消したあとは、どんな方法でも戻せません。</b>「戻る」「進む」の記録も消えます。とっておきたい物があれば、先に「控えをダウンロード」してください。</p>' +
+            '<p class="muted small">ダウンロードした控えや、自動保存で選んだファイルそのものは消しません（そのファイルはこのパソコンに残ります）。</p>' +
+            '<p><label for="wipe-in">消してよければ、<b>消す</b> と入力してください</label><br><input id="wipe-in" autocomplete="off" maxlength="10" style="width:160px"></p>' +
+            '<p class="row"><button class="btn danger" data-act="wipego" disabled>完全に消す</button><button class="btn ghost" data-act="close" autofocus>やめる</button></p>' +
+            '<p class="row"><button class="btn sec small" data-act="backup">控えをダウンロード</button></p>', { label: '控えも含めて完全に消す' });
+            { const wi = $('#wipe-in'); wi.addEventListener('input', () => { $('#modal-body [data-act="wipego"]').disabled = !/^消す$/.test(wi.value.normalize('NFKC').trim()); }); }
+            break;
+          case 'wipego': { const wi = $('#wipe-in'); if (!wi || !/^消す$/.test(wi.value.normalize('NFKC').trim())) { App.toast('「消す」と入力してください'); break; } await App.wipeAll(); break; }
           default: break;
         }
       } catch (err) { App.toast(err.message || String(err), 7000); }

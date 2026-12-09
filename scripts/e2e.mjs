@@ -334,6 +334,36 @@ try {
   const contrast = await b.eval('(()=>{const L=(c)=>{const v=c.match(/\\d+/g).slice(0,3).map(x=>{x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4)});return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]};const r=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};const m=document.querySelector(".muted")||document.body;return r(getComputedStyle(m).color,"rgb(255,255,255)")})()');
   ok('薄い文字も白地との差（コントラスト比）が 7:1 以上', contrast >= 7, 'ratio=' + contrast.toFixed(2));
 
+  // 控えも含めて完全に消す（入力して確かめる）
+  const storageState = () => b.eval('(async()=>{const dbs=(await indexedDB.databases()).map(d=>d.name);let h=null;try{h=await new Promise((ok)=>{const r=indexedDB.open("meisai-note");r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains("kv"))return ok(false);const q=db.transaction("kv").objectStore("kv").get("fileHandle");q.onsuccess=()=>ok(!!q.result);q.onerror=()=>ok(false)};r.onerror=()=>ok(null)})}catch(e){}return {note:!!localStorage.getItem("meisai-note:v1"),snaps:JSON.parse(localStorage.getItem("meisai-note:snaps")||"[]").length,ui:!!localStorage.getItem("meisai-note:ui"),handle:h,dbs,txns:App.state.txns.length,trash:App.state.trash.length,undo:App.hist.undo.length}})()');
+  await b.eval('App.state=MN.demo.build(2026);App.state.settings.started=true;App.useFileHandle({name:"x.json",createWritable:async()=>({write:async()=>{},close:async()=>{}})},true)'); await sleep(300);
+  await b.eval('App.deleteTxn(App.state.txns[0].id);App.snapshot("テスト")'); await sleep(400);
+  await b.click('[data-tab="settings"]');
+  ok('設定に「記録を全部消す（戻せる）」と「控えも含めて完全に消す」が別々に並び、戻せないことが書いてある', await b.eval('!!document.querySelector("[data-act=reset]") && !!document.querySelector("[data-act=wipe]") && /これは戻せません/.test(document.querySelector(".delopts").innerText)'), await b.eval('(document.querySelector(".delopts")||{}).innerText'));
+  // 今までの「全部消す」は戻せる
+  const before = await storageState();
+  await b.click('[data-act="reset"]'); await b.waitFor('!!document.querySelector("[data-act=confirmok]")'); await b.click('[data-act="confirmok"]'); await sleep(300);
+  const afterReset = await storageState();
+  await b.click('#undo'); await sleep(300);
+  ok('今までの「全部消す」はそのまま: ノートは消えるが控えは残り、「戻る」で戻せる', afterReset.txns === 0 && afterReset.snaps >= before.snaps && (await txCount()) === before.txns, J({ before, afterReset }));
+  // 完全に消す
+  await b.click('[data-tab="settings"]'); await b.click('[data-act="wipe"]'); await b.waitFor('!!document.querySelector("#wipe-in")');
+  const wt = await modalText();
+  const dis0 = await b.eval('document.querySelector("[data-act=wipego]").disabled');
+  await b.setValue('#wipe-in', 'けす'); await sleep(100);
+  const dis1 = await b.eval('document.querySelector("[data-act=wipego]").disabled');
+  await b.eval('App.actions_wipego_try = 1; document.querySelector("[data-act=wipego]").click()'); await sleep(200);
+  const stillThere = await storageState();
+  ok('「控えも含めて完全に消す」は「消す」と入力するまで押せない（違う文字では消えない）', dis0 && dis1 && stillThere.txns > 0 && /どんな方法でも戻せません/.test(wt), J({ dis0, dis1 }) + ' ' + wt.slice(0, 80));
+  await b.setValue('#wipe-in', '消す'); await sleep(100);
+  const dis2 = await b.eval('document.querySelector("[data-act=wipego]").disabled');
+  await b.click('[data-act="wipego"]'); await sleep(800);
+  const wiped = await storageState();
+  ok('「消す」と入力して押すと、ノート・ゴミ箱・自動の控え・自動保存の覚えが消え、「戻る」「進む」も使えない', !dis2 && wiped.txns === 0 && wiped.trash === 0 && wiped.snaps === 0 && !wiped.note && !wiped.handle && wiped.undo === 0 && (await b.eval('document.querySelector("#undo").disabled && document.querySelector("#redo").disabled')), J(wiped));
+  await b.goto(url); await b.waitFor('typeof App === "object" && !!document.querySelector("#main").textContent'); await sleep(500);
+  const reopened = await storageState();
+  ok('開き直しても、消した物は戻らない（はじめの質問の画面）', reopened.txns === 0 && reopened.snaps === 0 && !reopened.note && !reopened.handle && (await b.eval('!!document.querySelector("[data-act=start]")')), J(reopened));
+
   // 外への通信
   const externalBefore = external.slice();
   const tries = await b.eval('(async()=>{const r={};try{await window["fe"+"tch"]("https://example.com/");r.f="sent"}catch(e){r.f="blocked"}try{await new Promise((res,rej)=>{const i=new Image();i.onload=res;i.onerror=rej;i.src="https://example.com/x.png"});r.img="sent"}catch(e){r.img="blocked"}return r})()');
