@@ -1,0 +1,29 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 単体テスト
+        run: npm test
+      - name: ノートの本体を作る（手で書き換えていないか）
+        run: |
+          npm run build
+          node scripts/build.js --check
+      - name: 読み取り係の伏せ方がノートと同じか
+        run: python3 tests/test_helper_mask.py
+      - name: 配布 zip を作って、Chrome（file://）で画面を操作して確かめる
+        run: |
+          npm run release
+          node scripts/e2e.mjs
+      - name: 人物ごとの試し（つまずき 0件であること）
+        run: PERSONA_STRICT=1 node scripts/persona/run.mjs ci
