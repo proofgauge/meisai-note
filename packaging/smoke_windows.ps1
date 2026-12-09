@@ -1,0 +1,53 @@
+# 明細ノート 読み取り係（meisai-ocr.exe）の Windows での動作確認
+# - コードページ 932（日本語 Windows の既定）のコンソールで動かす
+# - 日本語と空白を含むフォルダに置いて、ダブルクリックと同じ「引数なし」で動かす（ここに画像を入れる → 読み取り結果）
+# - できた JSON の形と、架空の20枚の日付・合計・支払先・明細の行が合うかを確かめる
+# 使い方（リポジトリの一番上で）: powershell -ExecutionPolicy Bypass -File packaging\smoke_windows.ps1
+$ErrorActionPreference = 'Stop'
+chcp 932 | Out-Null
+[Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding(932)
+$NL = [string][char]10
+$root = Split-Path -Parent $PSScriptRoot
+$dist = Join-Path $root 'helper\dist\meisai-ocr'
+if (-not (Test-Path (Join-Path $dist 'meisai-ocr.exe'))) { throw "先に helper\build_windows.bat で meisai-ocr.exe を作ってください" }
+
+$tmp = $env:RUNNER_TEMP; if (-not $tmp) { $tmp = $env:TEMP }
+$work = Join-Path $tmp ('明細 ノート 確認 ' + (Get-Date -Format 'HHmmss'))
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+Copy-Item -Recurse $dist (Join-Path $work 'meisai-ocr')
+$app = Join-Path $work 'meisai-ocr'
+$inbox = Join-Path $app 'ここに画像を入れる'
+New-Item -ItemType Directory -Force -Path $inbox | Out-Null
+Get-ChildItem (Join-Path $root 'tests\ocr-bench\samples') | Where-Object { $_.Extension -in '.png', '.jpg' } | Copy-Item -Destination $inbox
+Write-Host "置いた場所: $app"
+
+& (Join-Path $app 'meisai-ocr.exe') --version
+if ($LASTEXITCODE -ne 0) { throw "--version が失敗しました（$LASTEXITCODE）" }
+
+$sw = [Diagnostics.Stopwatch]::StartNew()
+Push-Location $app
+& .\meisai-ocr.exe --no-wait --no-open
+$code = $LASTEXITCODE
+Pop-Location
+$sw.Stop()
+if ($code -ne 0) { throw "読み取りが失敗しました（終了コード $code）" }
+Write-Host ("20枚の読み取り: {0:N1} 秒" -f $sw.Elapsed.TotalSeconds)
+
+$out = Get-ChildItem (Join-Path $app '読み取り結果') -Filter '読み取り結果_*.json' | Sort-Object LastWriteTime | Select-Object -Last 1
+if (-not $out) { throw "読み取り結果_*.json ができていません" }
+$json = Get-Content -Raw -Encoding UTF8 $out.FullName | ConvertFrom-Json
+if ($json.format -ne 'meisai-ocr' -or $json.version -ne 1) { throw "結果の形が違います" }
+if ($json.files.Count -ne 20) { throw ("20枚のはずが " + $json.files.Count + " 枚") }
+$bad = @($json.files | Where-Object { $_.error })
+if ($bad.Count) { throw ("読めなかったファイル: " + ($bad.name -join ', ')) }
+$text = ($json.files | ForEach-Object { $_.pages } | ForEach-Object { $_.lines } | ForEach-Object { $_.text }) -join $NL
+if ($text -notmatch 'スーパーみどり') { throw "日本語の読み取り結果がおかしい（スーパーみどり が見つからない）" }
+if ($text -match '\d{12,}') { throw "12桁以上の数字が伏せられていません" }
+
+$acc = node (Join-Path $root 'tests\ocr-bench\field_accuracy.js') $out.FullName
+Write-Host ($acc -join $NL)
+$m = [regex]::Match(($acc -join $NL), '合計 ([\d.]+)%')
+if (-not $m.Success -or [double]$m.Groups[1].Value -lt 90) { throw "合計金額の読み取りが 90% 未満です" }
+New-Item -ItemType Directory -Force (Join-Path $root 'smoke-logs') | Out-Null
+Copy-Item $out.FullName (Join-Path $root 'smoke-logs')
+Write-Host "OK: Windows（コードページ 932・日本語と空白を含むフォルダ）で読み取り係が動きました"

@@ -1,0 +1,48 @@
+# 読み取り係（meisai-ocr.exe）を Windows で作って動作確認し、配布用の zip を成果物に残す
+name: helper-windows
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build-and-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: ノートのテスト
+        run: npm test
+      - name: 読み取り係を作る
+        run: helper\build_windows.bat
+        shell: cmd
+      - name: 動作確認（コードページ 932・日本語と空白を含むフォルダ）
+        run: powershell -ExecutionPolicy Bypass -File packaging\smoke_windows.ps1
+        shell: pwsh
+      - name: 明細ノートの配布 zip と画面の確認（Chrome・file://）
+        run: |
+          npm run release
+          $env:CHROME = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+          node scripts/e2e.mjs
+        shell: pwsh
+      - name: 読み取り係の zip
+        run: |
+          New-Item -ItemType Directory -Force "helper\dist\meisai-ocr\ここに画像を入れる" | Out-Null
+          Copy-Item helper\README_ja.txt "helper\dist\meisai-ocr\はじめにお読みください.txt"
+          Copy-Item NOTICE.md, LICENSE helper\dist\meisai-ocr\
+          Compress-Archive -Path helper\dist\meisai-ocr -DestinationPath meisai-ocr-windows-x64.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meisai-note-windows
+          path: |
+            meisai-ocr-windows-x64.zip
+            release/*.zip
+            smoke-logs/
+            docs/screenshots/

@@ -1,0 +1,7 @@
+# 明細ノート 読み取り係（meisai-ocr）を動かす・作るのに使うもの（すべて商用可のライセンス。NOTICE.md）
+rapidocr==3.10.1
+onnxruntime==1.31.1
+opencv-python-headless==4.11.0.86
+numpy==2.2.2
+pillow==13.0.0
+pypdfium2==4.30.0

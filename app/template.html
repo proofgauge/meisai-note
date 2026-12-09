@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 外部への通信をブラウザに禁止させる（connect-src 'none'）。分類ルール・形式・画面はすべてこのファイルの中にある。 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>明細ノート — 明細とレシートから、家計簿と仕訳帳を自動で（データはこのパソコンの外に出ません）</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="top noprint">
+  <div class="brand"><span class="logo" aria-hidden="true">明</span><div><h1>明細ノート</h1><p class="sub">明細とレシートから、家計簿と仕訳帳を自動で</p></div></div>
+  <div class="who" id="who"></div>
+  <div class="row"><p class="lock" title="このアプリは外部と通信しません">通信なし・このパソコンだけ</p><button class="btn small" data-act="savejson">ファイルに保存</button><button class="btn small" data-act="open">ファイルを開く</button></div>
+</header>
+<nav class="tabs noprint" id="tabs" aria-label="画面">
+  <button data-tab="home">はじめに</button><button data-tab="intake">取り込む</button><button data-tab="txns">明細</button><button data-tab="kakei">家計簿</button><button data-tab="journal">仕訳帳</button><button data-tab="export">書き出し</button><button data-tab="settings">口座・ルール</button>
+</nav>
+<main id="main"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modal-body"></div></div></div>
+<input type="file" id="f-json" accept=".json,application/json" hidden>
+<input type="file" id="f-csv" accept=".csv,.txt,.tsv,text/csv,text/plain" multiple hidden>
+<input type="file" id="f-ocr" accept=".json,application/json" hidden>
+<input type="file" id="f-grok" accept=".json,.txt,application/json,text/plain" hidden>
+<input type="file" id="f-rules" accept=".json,application/json" hidden>
+<footer class="foot noprint">明細ノート v0.1.0 · MIT License · proofgauge · <span id="savestate"></span></footer>
+<script>/*SCRIPTS*/</script>
+</body>
+</html>

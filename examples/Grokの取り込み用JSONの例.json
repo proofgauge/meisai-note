@@ -1,0 +1,108 @@
+{
+ "format": "meisai-import",
+ "version": 1,
+ "year": 2026,
+ "generator": "grok",
+ "note": "架空のレシート3枚と、決済アプリの履歴1行",
+ "entries": [
+  {
+   "kind": "receipt",
+   "date": "2026-11-03",
+   "payee": "スーパーみどり 青葉台店",
+   "amount": 1900,
+   "direction": "out",
+   "method": "cash",
+   "items": [
+    {
+     "name": "国産たまご10個",
+     "amount": 268,
+     "reduced": true
+    },
+    {
+     "name": "牛乳 1000ml",
+     "amount": 238,
+     "reduced": true
+    },
+    {
+     "name": "食パン6枚切",
+     "amount": 158,
+     "reduced": true
+    },
+    {
+     "name": "バナナ",
+     "amount": 198,
+     "reduced": true
+    },
+    {
+     "name": "台所用洗剤",
+     "amount": 328
+    },
+    {
+     "name": "鶏むね肉",
+     "amount": 412,
+     "reduced": true
+    },
+    {
+     "name": "ゴミ袋45L",
+     "amount": 298
+    }
+   ],
+   "reduced8": 1274,
+   "std10": 626,
+   "invoice": true,
+   "category_hint": "food"
+  },
+  {
+   "kind": "receipt",
+   "date": "2026-10-21",
+   "payee": "ひかりドラッグ 本町店",
+   "amount": 3516,
+   "direction": "out",
+   "method": "card",
+   "items": [
+    {
+     "name": "かぜ薬 錠剤 24錠",
+     "amount": 1680,
+     "medicine": true
+    },
+    {
+     "name": "胃腸薬 顆粒",
+     "amount": 1280,
+     "medicine": true
+    },
+    {
+     "name": "ティッシュ 5箱",
+     "amount": 398
+    },
+    {
+     "name": "ヨーグルト",
+     "amount": 158,
+     "reduced": true
+    }
+   ],
+   "medical_hint": "drug"
+  },
+  {
+   "kind": "receipt",
+   "date": "2026-11-18",
+   "payee": "和食 こもれび",
+   "amount": 5500,
+   "direction": "out",
+   "method": "cash",
+   "invoice": true,
+   "category_hint": "eatout",
+   "note": "但し 飲食代として",
+   "unsure": [
+    "payee"
+   ]
+  },
+  {
+   "kind": "statement_row",
+   "date": "2026-11-10",
+   "payee": "ことり文具店",
+   "amount": 1280,
+   "direction": "out",
+   "method": "emoney"
+  }
+ ]
+}
