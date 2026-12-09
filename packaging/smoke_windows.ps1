@@ -48,9 +48,10 @@ $one = Get-ChildItem (Join-Path $app 'ここに画像を入れる') | Select-Obj
 # --json-stdout は UTF-8 のバイト列を出す。コードページ 932 のまま受けると日本語の途中で JSON が壊れるので、受ける間だけ UTF-8 にする
 function Get-OcrJson($extra) {
     $old = [Console]::OutputEncoding
+    $oldEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # 標準エラー（進み具合の表示）で止まらないように
     [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
     try { return ((& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open @extra 2>$null) -join $NL | ConvertFrom-Json) }
-    finally { [Console]::OutputEncoding = $old }
+    finally { [Console]::OutputEncoding = $old; $ErrorActionPreference = $oldEap }
 }
 $j2 = Get-OcrJson @('--mask-card','all')
 if ($j2.mask.card -ne 'all') { throw "--mask-card が効いていません" }
