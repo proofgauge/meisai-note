@@ -1,10 +1,12 @@
 @echo off
 rem Build meisai-ocr.exe (Meisai Note OCR helper) on Windows.
-rem Needs Python 3.11+ (py launcher) and internet access the first time only.
+rem Needs Python 3.11-3.12 (onnxruntime has no wheel for newer Pythons yet) and internet access the first time only.
+rem Set MEISAI_PY to the python to use (e.g. python); default is the py launcher's newest: py -3.
 rem Output: helper\dist\meisai-ocr\meisai-ocr.exe  (ship the whole folder; models are inside, no network at run time)
 setlocal
 cd /d "%~dp0"
-py -3 -m venv .build-venv || goto :err
+if defined MEISAI_PY (set "PYX=%MEISAI_PY%") else (set "PYX=py -3")
+%PYX% -m venv .build-venv || goto :err
 call .build-venv\Scripts\activate.bat
 python -m pip install --upgrade pip || goto :err
 python -m pip install -r requirements.txt pyinstaller==6.22.3 || goto :err

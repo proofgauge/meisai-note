@@ -27,6 +27,8 @@ jobs:
       - name: 読み取り係を作る
         run: helper\build_windows.bat
         shell: cmd
+        env:
+          MEISAI_PY: python
       - name: 動作確認（コードページ 932・日本語と空白を含むフォルダ）
         run: powershell -ExecutionPolicy Bypass -File packaging\smoke_windows.ps1
         shell: pwsh
