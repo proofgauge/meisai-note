@@ -62,7 +62,8 @@ $j3 = Get-OcrJson @()
 Remove-Item $cfg
 if ($j3.mask.mynumber -ne 'last4' -or $j3.mask.card -ne 'none') { throw "読み取り係の設定.json が効いていません" }
 
-$acc = node (Join-Path $root 'tests\ocr-bench\field_accuracy.js') $out.FullName
+$old = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)   # node は UTF-8 で出す
+try { $acc = node (Join-Path $root 'tests\ocr-bench\field_accuracy.js') $out.FullName } finally { [Console]::OutputEncoding = $old }
 Write-Host ($acc -join $NL)
 $m = [regex]::Match(($acc -join $NL), '合計 ([\d.]+)%')
 if (-not $m.Success -or [double]$m.Groups[1].Value -lt 90) { throw "合計金額の読み取りが 90% 未満です" }
