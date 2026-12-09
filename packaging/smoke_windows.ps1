@@ -45,12 +45,19 @@ if ($text -notmatch 'スーパーみどり') { throw "日本語の読み取り�
 if ($json.mask.mynumber -ne 'all' -or $json.mask.secret -ne 'all' -or $json.mask.card -ne 'last4') { throw "既定の伏せ方が結果に書かれていません" }
 # 伏せ方を引数で変えられること（カード番号を全部伏せる）
 $one = Get-ChildItem (Join-Path $app 'ここに画像を入れる') | Select-Object -First 1
-$j2 = (& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open --mask-card all) -join $NL | ConvertFrom-Json
+# --json-stdout は UTF-8 のバイト列を出す。コードページ 932 のまま受けると日本語の途中で JSON が壊れるので、受ける間だけ UTF-8 にする
+function Get-OcrJson($extra) {
+    $old = [Console]::OutputEncoding
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    try { return ((& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open @extra 2>$null) -join $NL | ConvertFrom-Json) }
+    finally { [Console]::OutputEncoding = $old }
+}
+$j2 = Get-OcrJson @('--mask-card','all')
 if ($j2.mask.card -ne 'all') { throw "--mask-card が効いていません" }
 # exe の横の「読み取り係の設定.json」でも変えられること
 $cfg = Join-Path $app '読み取り係の設定.json'
 '{"format":"meisai-ocr-settings","version":1,"mask":{"mynumber":"last4","secret":"all","card":"none"}}' | Out-File -Encoding utf8 $cfg
-$j3 = (& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open) -join $NL | ConvertFrom-Json
+$j3 = Get-OcrJson @()
 Remove-Item $cfg
 if ($j3.mask.mynumber -ne 'last4' -or $j3.mask.card -ne 'none') { throw "読み取り係の設定.json が効いていません" }
 
