@@ -46,11 +46,11 @@ test('ゆうちょ形式', () => {
 });
 
 test('見出しの無いカード明細は中身から列を推測し、カード番号らしき並びは伏せる', () => {
-  const r = S.parseCSVText('ホシノ　ミサキ　様,4980-****-****-1234,ことりカード\n2026/11/02,ことり文具店,2890,１,１,2890,\n2026/11/09,ADOBE SYSTEMS 4980123456789012,7780,１,１,7780,\n', 2026);
+  const r = S.parseCSVText('ホシノ　ミサキ　様,4980-****-****-1234,ことりカード\n2026/11/02,ことり文具店,2890,１,１,2890,\n2026/11/09,ADOBE SYSTEMS 4111111111111111,7780,１,１,7780,\n', 2026);
   assert.equal(r.profile.id, 'no-header');
   assert.equal(r.items.length, 2);
   assert.deepEqual(r.items.map((x) => [x.amount, x.dir]), [[2890, 'out'], [7780, 'out']]);
-  assert.ok(!/\d{12}/.test(r.items[1].desc));
+  assert.equal(r.items[1].desc, 'ADOBE SYSTEMS ＊＊＊＊1111');
 });
 
 test('練習用 CSV（examples と同じ4種類）がすべて読める', () => {

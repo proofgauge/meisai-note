@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """読み取りの文字の正しさを測る: 1 - CER（正解の文字数に対する、編集距離の割合）。
 使い方: python3 tests/ocr-bench/char_accuracy.py <meisai-ocr の結果.json> [--ndl <ndlocr-lite の出力フォルダ>]
-空白は数えない。全角半角は NFKC でそろえる。12桁以上の数字の並びは、両方とも伏せてから比べる。"""
+空白は数えない。全角半角は NFKC でそろえる。番号は既定の伏せ方（マイナンバー・暗証番号は全部、カード番号は下4桁を残す）で両方とも伏せてから比べる。"""
 import json, os, re, sys, unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'helper'))

@@ -53,8 +53,8 @@
   }
   function journalCsv(state) {
     const J = L().allJournal(state);
-    const rows = [line(['No', '日付', '借方科目', '借方補助', '貸方科目', '貸方補助', '金額', '摘要', '家事按分', '税率'])];
-    for (const j of J) rows.push(line([j.no, j.date, j.dr, j.drSub, j.cr, j.crSub, j.amount, j.memo, j.partial ? 'あり' : '', taxable(state) ? (j.taxRate ? j.taxRate + '%' : '対象外') : '']));
+    const rows = [line(['No', '日付', '借方科目', '借方補助', '貸方科目', '貸方補助', '金額', '摘要', '家事按分', '税率', 'インボイスの登録番号'])];
+    for (const j of J) rows.push(line([j.no, j.date, j.dr, j.drSub, j.cr, j.crSub, j.amount, j.memo, j.partial ? 'あり' : '', taxable(state) ? (j.taxRate ? j.taxRate + '%' : '対象外') : '', j.invoiceNo || '']));
     return out('仕訳帳_' + state.year + '.csv', rows.join(CRLF) + CRLF, 'utf8');
   }
   function kakeiCsv(state) {
@@ -73,6 +73,19 @@
     rows.push(line(['収入の合計', '', B.income])); rows.push(line(['経費の合計', '', B.expense])); rows.push(line(['差引（青色申告特別控除の前）', '', B.profit]));
     return out('事業の科目別合計_' + state.year + '.csv', rows.join(CRLF) + CRLF, 'utf8');
   }
+  // 申告ノートへ渡す事業の合計: { year, income:[{account, amount}], expenses:[{account, amount}], allocation_note? }
+  function businessBlock(state) {
+    if (state.settings && state.settings.mode === 'household') return null;
+    const B = L().businessTotals(state);
+    const income = B.rows.filter((r) => r.kind === 'income' && r.amount > 0).map((r) => ({ account: r.name, amount: Math.round(r.amount) }));
+    const expenses = B.rows.filter((r) => r.kind === 'expense' && r.amount > 0).map((r) => ({ account: r.name, amount: Math.round(r.amount) }));
+    if (!income.length && !expenses.length) return null;
+    const out = { year: state.year, income, expenses };
+    const alloc = Object.entries((state.settings && state.settings.allocation) || {}).filter(([, v]) => v > 0 && v < 100);
+    const partial = (state.txns || []).filter((t) => t.biz > 0 && t.biz < 100).length;
+    if (alloc.length || partial) out.allocation_note = ('家計と共用の支払いは仕事に使った割合だけを経費にしました（家事按分）' + (alloc.length ? '。割合: ' + alloc.map(([k, v]) => k + ' ' + v + '%').join('・') : '') + (partial ? '。対象の明細 ' + partial + '件' : '')).slice(0, 200);
+    return out;
+  }
   // 申告ノート（proofgauge/shinkoku-note）の取り込み用JSON v1 へ: 医療費の明細
   function shinkokuHandoff(state) {
     const med = []; const notes = [];
@@ -87,7 +100,8 @@
       med.push(item);
     }
     const obj = { format: 'shinkoku-note-import', version: 1, year: state.year, generator: 'meisai-note', note: '明細ノートから書き出した医療費（' + med.length + '件）', medical: med };
-    return Object.assign(out('申告ノート取り込み_医療費_' + state.year + '.json', JSON.stringify(obj, null, 1), 'json'), { count: med.length, check: notes });
+    const biz = businessBlock(state); if (biz) { obj.business = biz; obj.note = '明細ノートから書き出した医療費（' + med.length + '件）と事業の収入・経費の合計'; }
+    return Object.assign(out('申告ノートへ渡す_' + state.year + '.json', JSON.stringify(obj, null, 1), 'json'), { count: med.length, check: notes, business: obj.business || null });
   }
-  MN.exports = { yayoi, freee, mf, journalCsv, kakeiCsv, businessCsv, shinkokuHandoff, cutWidth, TAX };
+  MN.exports = { businessBlock, yayoi, freee, mf, journalCsv, kakeiCsv, businessCsv, shinkokuHandoff, cutWidth, TAX };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

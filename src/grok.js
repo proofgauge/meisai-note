@@ -1,5 +1,5 @@
 /* 取り込み用JSON（meisai-import v1）: Grok Bot に写真・明細を読ませた結果を、形と中身を確かめてから明細にする。
- * 形は grok/meisai-import.schema.json（ビルドでこのファイルに埋め込む）。番号は guard で拒否する。 */
+ * 形は grok/meisai-import.schema.json（ビルドでこのファイルに埋め込む）。番号は guard でユーザーの選んだ伏せ方で伏せる（拒否しない）。 */
 (function (G) {
   'use strict';
   const MN = G.MN = G.MN || {};
@@ -7,9 +7,9 @@
     if (typeof obj === 'string') { try { obj = JSON.parse(obj.replace(/^\uFEFF/, '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1')); } catch (e) { return { ok: false, errors: ['JSON として読めません: ' + e.message] }; } }
     const errors = MN.schema.validate(MN.importSchema, obj);
     if (errors.length) return { ok: false, errors };
-    const bad = MN.guard.scan(obj);
-    if (bad.length) return { ok: false, errors: bad.map((b) => b.path + ': ' + b.reason) };
+    const mk = MN.guard.maskDeep(obj); obj = mk.value;
     const warnings = [];
+    const ft = MN.guard.foundText(mk.found); if (ft) warnings.push('番号を伏せました（' + ft + '）');
     if (obj.year && year && obj.year !== year) warnings.push('このファイルは ' + obj.year + ' 年の分です（ノートは ' + year + ' 年）');
     obj.entries.forEach((e, i) => {
       if (!MN.util.validYMD(+e.date.slice(0, 4), +e.date.slice(5, 7), +e.date.slice(8, 10))) errors.push('$.entries[' + i + '].date にない日付です: ' + e.date);
@@ -24,7 +24,7 @@
   function toCandidates(obj) {
     return obj.entries.map((e) => ({
       date: e.date, desc: MN.guard.mask(e.payee), amount: e.amount, dir: e.direction, method: e.method || 'unknown', kind: e.kind,
-      receipt: e.kind === 'receipt' ? { items: (e.items || []).map((x) => ({ name: x.name, amount: x.amount, reduced: !!x.reduced, medicine: !!x.medicine })), invoice: !!e.invoice, reduced8: e.reduced8, std10: e.std10, medicineTotal: (e.items || []).filter((x) => x.medicine).reduce((a, b) => a + b.amount, 0) || undefined } : null,
+      receipt: e.kind === 'receipt' ? { items: (e.items || []).map((x) => ({ name: x.name, amount: x.amount, reduced: !!x.reduced, medicine: !!x.medicine })), invoice: !!e.invoice || !!e.invoice_no, invoiceNo: e.invoice_no || null, reduced8: e.reduced8, std10: e.std10, medicineTotal: (e.items || []).filter((x) => x.medicine).reduce((a, b) => a + b.amount, 0) || undefined } : null,
       hint: e.category_hint || null, medical: e.medical_hint || null, note: e.note || '', unsure: e.unsure || []
     }));
   }

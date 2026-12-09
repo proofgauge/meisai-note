@@ -41,11 +41,23 @@ test('家計簿・仕訳帳・事業の合計の CSV（UTF-8・BOM付き）', ()
 
 test('摘要を半角の桁で切る', () => { assert.equal(X.cutWidth('あいうabc', 7), 'あいうa'); assert.equal(X.cutWidth('ｱｲｳ', 2), 'ｱｲ'); });
 
-test('申告ノートへの医療費の引き渡し: 申告ノートの取り込み用JSONの形に合う', () => {
+test('申告ノートへ渡す: 医療費と事業の合計（business ブロック）を1ファイルに', () => {
   const o = X.shinkokuHandoff(st); const obj = JSON.parse(dec(o));
   assert.equal(obj.format, 'shinkoku-note-import'); assert.ok(obj.medical.length >= 5);
-  const sp = (process.env.SHINKOKU_SCHEMA || '');
-  const schemaPath = fs.existsSync(sp) ? sp : path.join(__dirname, 'fixtures', 'shinkoku-import.schema.json');
-  if (fs.existsSync(schemaPath)) { const errs = MN.schema.validate(JSON.parse(fs.readFileSync(schemaPath, 'utf8')), obj); assert.deepEqual(errs, []); }
   for (const m of obj.medical) { assert.ok(['treat', 'drug', 'care', 'other'].includes(m.category)); assert.ok(m.paid > 0); }
+  const b = obj.business; assert.ok(b); assert.equal(b.year, 2026);
+  assert.deepEqual(Object.keys(b).sort(), ['allocation_note', 'expenses', 'income', 'year']);
+  for (const x of b.income.concat(b.expenses)) { assert.deepEqual(Object.keys(x).sort(), ['account', 'amount']); assert.ok(Number.isInteger(x.amount)); }
+  const B = MN.ledger.businessTotals(st);
+  assert.equal(b.income.reduce((a, x) => a + x.amount, 0), B.income); assert.equal(b.expenses.reduce((a, x) => a + x.amount, 0), B.expense);
+  assert.match(b.allocation_note, /通信費 40%/);
+  const errs = MN.schema.validate(JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'shinkoku-import-business.schema.json'), 'utf8')), obj); assert.deepEqual(errs, []);
+  const sp = (process.env.SHINKOKU_SCHEMA || '');
+  if (fs.existsSync(sp)) { const noBiz = Object.assign({}, obj); delete noBiz.business; assert.deepEqual(MN.schema.validate(JSON.parse(fs.readFileSync(sp, 'utf8')), noBiz), [], '医療費の部分は今の申告ノートの形にも合う'); }
+  const hh = MN.model.load(MN.model.serialize(st)); hh.settings.mode = 'household'; assert.equal(JSON.parse(dec(X.shinkokuHandoff(hh))).business, undefined, '家計だけのときは渡さない');
+});
+
+test('仕訳帳の CSV にインボイスの登録番号を残す', () => {
+  const s2 = MN.model.load(MN.model.serialize(st)); const t = s2.txns.find((x) => x.kakei === 'business' && x.dir === 'out'); t.receipt = { items: [], invoice: true, invoiceNo: 'T1234567890123' };
+  const r = rows(dec(X.journalCsv(s2))); const ci = r[0].indexOf('インボイスの登録番号'); assert.ok(ci > 0); assert.ok(r.some((x) => x[ci] === 'T1234567890123'));
 });

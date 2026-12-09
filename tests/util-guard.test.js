@@ -29,23 +29,65 @@ test('CSV のセルと HTML の書き方', () => {
   assert.equal(U.esc('<b>&"'), '&lt;b&gt;&amp;&quot;');
 });
 
-test('番号の遮断: 書く欄では拒否する', () => {
-  for (const s of ['暗証番号 1234', 'パスワード abc', 'マイナンバー', '個人番号', 'カード番号を控える', '口座番号', 'PIN 0000', 'ｾｷｭﾘﾃｨｺｰﾄﾞ', '1234 5678 9012 3456', '123456789012'])
-    assert.equal(G.checkText(s).ok, false, s);
-  for (const s of ['スーパーみどり', '2026-11-03', '¥1,234,567', '電話 03-1234-5678', '整理番号 12345678901'])
-    assert.equal(G.checkText(s).ok, true, s);
+const MY = '123456789018'; // 検査用数字が合う架空の12桁（P1..P11 の算式、平成26年総務省令第85号 第5条）
+const CARD = '4111 1111 1111 1111'; // Luhn が合うテスト用の番号
+
+test('マイナンバーの検査用数字（総務省令の算式）と Luhn', () => {
+  assert.equal(G.myNumberOk(MY), true);
+  assert.equal(G.myNumberOk('123456789012'), false);
+  assert.equal(G.myNumberOk('000000000000'), true);
+  assert.equal(G.luhnOk('4111111111111111'), true);
+  assert.equal(G.luhnOk('4111111111111112'), false);
+  assert.equal(G.luhnOk('36000000000008'), true); // 14桁
+  assert.equal(G.luhnOk('4111111111111'), false); // 13桁は対象外
 });
 
-test('番号の遮断: 取り込む文字は伏せる（登録番号は T(登録番号) に）', () => {
-  assert.equal(G.mask('登録番号 T1234567890123'), '登録番号 T(登録番号)');
-  assert.equal(G.mask('ｶｰﾄﾞ 4980-1234-5678-9012 ﾘﾖｳ'), 'ｶｰﾄﾞ ＊＊＊＊ ﾘﾖｳ');
-  assert.equal(G.mask('ふつう 0012345 ATM'), 'ふつう 0012345 ATM');
-  assert.equal(G.mask('暗証番号を変更'), '（伏せました）');
+const cases = { none: null, all: '＊＊＊＊', last2: '＊＊＊＊', last4: '＊＊＊＊' };
+for (const mode of G.MODES) {
+  test('マイナンバーの伏せ方: ' + G.MODE_LABEL[mode], () => {
+    const o = { mynumber: mode, secret: 'all', card: 'last4' };
+    const a = G.maskText('通知 ' + MY + ' 控え', o); const b = G.maskText('マイナンバー：1234 5678 9012', o);
+    const want = { none: [MY, '1234 5678 9012'], all: ['＊＊＊＊', '＊＊＊＊'], last2: ['＊＊＊＊18', '＊＊＊＊12'], last4: ['＊＊＊＊9018', '＊＊＊＊9012'] }[mode];
+    assert.equal(a.text, '通知 ' + want[0] + ' 控え'); assert.equal(b.text, 'マイナンバー：' + want[1]);
+    assert.equal(a.found.mynumber, 1); assert.equal(b.found.mynumber, 1);
+  });
+  test('暗証番号・パスワードの伏せ方: ' + G.MODE_LABEL[mode], () => {
+    const o = { mynumber: 'all', secret: mode, card: 'last4' };
+    const want = { none: ['1234', 'abc987'], all: ['＊＊＊＊', '＊＊＊＊'], last2: ['＊＊＊＊34', '＊＊＊＊87'], last4: ['＊＊＊＊1234', '＊＊＊＊c987'] }[mode];
+    assert.equal(G.mask('暗証番号 1234', o), '暗証番号 ' + want[0]);
+    assert.equal(G.mask('パスワード=abc987', o), 'パスワード=' + want[1]);
+    assert.equal(G.mask('ATMで暗証番号を変更', o), 'ATMで暗証番号を変更', '値の無い言葉だけはそのまま');
+  });
+  test('カード番号の伏せ方: ' + G.MODE_LABEL[mode], () => {
+    const o = { mynumber: 'all', secret: 'all', card: mode };
+    const want = { none: CARD, all: '＊＊＊＊', last2: '＊＊＊＊11', last4: '＊＊＊＊1111' }[mode];
+    const r = G.maskText('ｶｰﾄﾞ ' + CARD + ' ﾘﾖｳ', o);
+    assert.equal(r.text, 'ｶｰﾄﾞ ' + want + ' ﾘﾖｳ'); assert.equal(r.found.card, 1);
+    assert.equal(G.mask('4111-1111-1111-1111', o), mode === 'none' ? '4111-1111-1111-1111' : want);
+  });
+}
+
+test('既定の伏せ方: マイナンバー・暗証番号は全部、カード番号は下4桁を残す', () => {
+  G.setOptions(null);
+  assert.deepEqual(G.getOptions(), { mynumber: 'all', secret: 'all', card: 'last4' });
+  assert.equal(G.mask('ｶｰﾄﾞ 4111111111111111'), 'ｶｰﾄﾞ ＊＊＊＊1111');
+  assert.equal(G.mask('個人番号 ' + MY), '個人番号 ＊＊＊＊');
 });
 
-test('番号の遮断: 読み込むノートの中を調べる（キーの名前も）', () => {
-  assert.equal(G.scan({ a: 'ok', b: ['スーパー'] }).length, 0);
-  assert.ok(G.scan({ a: { memo: 'マイナンバー 1234' } }).length > 0);
-  assert.ok(G.scan({ password: 'x' }).length > 0);
-  assert.ok(G.scan({ n: [{ t: '1111222233334444' }] }).length > 0);
+test('伏せない物: 登録番号（T＋13桁）・JANコード・取引番号・電話・日付・金額', () => {
+  for (const s of ['登録番号 T1234567890123', 'JAN 4901234567894', '取引番号 123456789012', '整理番号 98765432101234', '電話 03-1234-5678', '2026-11-03 ¥1,234,567', 'ふつう 0012345 ATM'])
+    assert.equal(G.mask(s), s, s);
+});
+
+test('ノートや JSON の中を、写しを作ってまとめて伏せる（画像はそのまま）', () => {
+  const src = { a: 'ok', b: ['個人番号 ' + MY], c: { memo: 'ｶｰﾄﾞ ' + CARD }, img: 'data:image/png;base64,QUJD' };
+  const r = G.maskDeep(src);
+  assert.equal(r.value.b[0], '個人番号 ＊＊＊＊'); assert.equal(r.value.c.memo, 'ｶｰﾄﾞ ＊＊＊＊1111'); assert.equal(r.value.img, src.img);
+  assert.equal(src.b[0], '個人番号 ' + MY, '元は変えない'); assert.deepEqual(r.found, { mynumber: 1, secret: 0, card: 1 });
+  assert.match(G.foundText(r.found), /マイナンバー 1件/);
+});
+
+test('読み取り係へ渡す引数', () => {
+  assert.deepEqual(G.helperFlags({ mynumber: 'none', secret: 'last2', card: 'all' }), ['--mask-mynumber', 'none', '--mask-secret', 'last2', '--mask-card', 'all']);
+  assert.deepEqual(G.normalize({ card: 'bogus' }), G.DEFAULTS);
 });

@@ -18,7 +18,7 @@
     const a = acctById(state, t.accountId); const ak = ACCT_KAMOKU[a.kind] || '現金';
     const isBiz = a.use === 'business'; const memo = String(t.desc || '').slice(0, 60);
     const bp = bizPart(t), pp = t.amount - bp; const E = [];
-    const e = (dr, drSub, cr, crSub, amount, kind) => { if (amount > 0) E.push({ date: t.date, dr, drSub: drSub || '', cr, crSub: crSub || '', amount, memo, kind, txn: t.id, taxRate: kind === 'expense' ? taxRateOf(t, dr) : kind === 'income' ? taxRateOf(t, cr) : 0, partial: t.biz > 0 && t.biz < 100 }); };
+    const e = (dr, drSub, cr, crSub, amount, kind) => { if (amount > 0) E.push({ date: t.date, dr, drSub: drSub || '', cr, crSub: crSub || '', amount, memo, kind, txn: t.id, taxRate: kind === 'expense' ? taxRateOf(t, dr) : kind === 'income' ? taxRateOf(t, cr) : 0, partial: t.biz > 0 && t.biz < 100, invoiceNo: (t.receipt && t.receipt.invoiceNo) || null }); };
     if (t.kakei === 'transfer') {
       const to = t.toAccountId ? acctById(state, t.toAccountId) : null; const tk = to ? ACCT_KAMOKU[to.kind] || '現金' : null;
       if (isBiz) {

@@ -62,7 +62,9 @@
     const total = findTotal(lines);
     const date = findDate(lines, year);
     const payee = findPayee(lines);
-    const r = { kind: 'receipt', date, payee, total: total ? total.value : null, method: method(all), invoice: /登録番号/.test(all) && /T\s*\(登録番号\)|T\s*\d{4}/.test(all), items: [], checks: [], warnings: [] };
+    const r = { kind: 'receipt', date, payee, total: total ? total.value : null, method: method(all), invoice: false, invoiceNo: null, items: [], checks: [], warnings: [] };
+    // インボイスの登録番号（T＋13桁）は、仕入税額控除に使うので番号ごと残す
+    { const m = U().toHalf(all).match(/T\s*[-]?\s*(\d(?:[\s-]?\d){12})(?!\d)/); if (m) { r.invoiceNo = 'T' + m[1].replace(/[\s-]/g, ''); r.invoice = true; } else if (/登録番号/.test(all)) r.invoice = true; }
     // 品目: 日付の行より下、小計・合計より上で、名前と金額がある行
     const stop = lines.findIndex((l) => /^(小\s*計|合\s*計|お?買上計)/.test(l.trim()));
     const startAt = Math.max(0, lines.findIndex((l) => U().parseDate(l, year)) + 1);

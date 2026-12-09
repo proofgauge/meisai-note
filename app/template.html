@@ -6,27 +6,28 @@
 <!-- 外部への通信をブラウザに禁止させる（connect-src 'none'）。分類ルール・形式・画面はすべてこのファイルの中にある。 -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
-<title>明細ノート — 明細とレシートから、家計簿と仕訳帳を自動で（データはこのパソコンの外に出ません）</title>
+<title>明細ノート — 明細を入れるだけで家計簿（データはこのパソコンの外に出ません）</title>
 <style>/*STYLE*/</style>
 </head>
 <body>
+<a class="skip" href="#main">本文へ</a>
 <header class="top noprint">
-  <div class="brand"><span class="logo" aria-hidden="true">明</span><div><h1>明細ノート</h1><p class="sub">明細とレシートから、家計簿と仕訳帳を自動で</p></div></div>
-  <div class="who" id="who"></div>
-  <div class="row"><p class="lock" title="このアプリは外部と通信しません">通信なし・このパソコンだけ</p><button class="btn small" data-act="savejson">ファイルに保存</button><button class="btn small" data-act="open">ファイルを開く</button></div>
+  <div class="brand"><span class="logo" aria-hidden="true">明</span><div><h1>明細ノート</h1><p class="sub" id="who"></p></div></div>
+  <div class="hist" role="group" aria-label="戻る・進む">
+    <button id="undo" class="hbtn" disabled aria-keyshortcuts="Control+Z"><span class="ico" aria-hidden="true">↶</span>戻る</button>
+    <button id="redo" class="hbtn" disabled aria-keyshortcuts="Control+Y"><span class="ico" aria-hidden="true">↷</span>進む</button>
+  </div>
+  <div class="tools"><span id="filestate" class="filestate"></span><button id="bigtoggle" class="btn small sec" aria-pressed="false">文字を大きく</button></div>
 </header>
 <nav class="tabs noprint" id="tabs" aria-label="画面">
-  <button data-tab="home">はじめに</button><button data-tab="intake">取り込む</button><button data-tab="txns">明細</button><button data-tab="kakei">家計簿</button><button data-tab="journal">仕訳帳</button><button data-tab="export">書き出し</button><button data-tab="settings">口座・ルール</button>
+  <button data-tab="home">ホーム</button><button data-tab="intake">入れる</button><button data-tab="txns">確かめる<span class="badge" hidden></span></button><button data-tab="kakei">家計簿</button><button data-tab="journal">仕事の帳簿</button><button data-tab="export">書き出す</button><button data-tab="settings">設定</button>
 </nav>
-<main id="main"></main>
+<main id="main" tabindex="-1"></main>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><div id="modal-body"></div></div></div>
-<input type="file" id="f-json" accept=".json,application/json" hidden>
-<input type="file" id="f-csv" accept=".csv,.txt,.tsv,text/csv,text/plain" multiple hidden>
-<input type="file" id="f-ocr" accept=".json,application/json" hidden>
-<input type="file" id="f-grok" accept=".json,.txt,application/json,text/plain" hidden>
-<input type="file" id="f-rules" accept=".json,application/json" hidden>
-<footer class="foot noprint">明細ノート v0.1.0 · MIT License · proofgauge · <span id="savestate"></span></footer>
+<div id="cmenu" class="cmenu" role="menu" aria-label="この明細の操作" hidden></div>
+<div id="modal" class="modal" hidden><div class="modal-box" role="dialog" aria-modal="true"><button class="mclose" data-act="close" aria-label="閉じる">×</button><div id="modal-body"></div></div></div>
+<input type="file" id="f-any" accept=".csv,.txt,.tsv,.json,.jpg,.jpeg,.png,.pdf,.heic,text/csv,text/plain,application/json,image/*,application/pdf" multiple hidden>
+<footer class="foot noprint">明細ノート v0.2.0 · 通信しません（データはこのパソコンの中だけ） · MIT License · proofgauge</footer>
 <script>/*SCRIPTS*/</script>
 </body>
 </html>

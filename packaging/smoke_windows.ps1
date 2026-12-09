@@ -42,7 +42,17 @@ $bad = @($json.files | Where-Object { $_.error })
 if ($bad.Count) { throw ("読めなかったファイル: " + ($bad.name -join ', ')) }
 $text = ($json.files | ForEach-Object { $_.pages } | ForEach-Object { $_.lines } | ForEach-Object { $_.text }) -join $NL
 if ($text -notmatch 'スーパーみどり') { throw "日本語の読み取り結果がおかしい（スーパーみどり が見つからない）" }
-if ($text -match '\d{12,}') { throw "12桁以上の数字が伏せられていません" }
+if ($json.mask.mynumber -ne 'all' -or $json.mask.secret -ne 'all' -or $json.mask.card -ne 'last4') { throw "既定の伏せ方が結果に書かれていません" }
+# 伏せ方を引数で変えられること（カード番号を全部伏せる）
+$one = Get-ChildItem (Join-Path $app 'ここに画像を入れる') | Select-Object -First 1
+$j2 = (& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open --mask-card all) -join $NL | ConvertFrom-Json
+if ($j2.mask.card -ne 'all') { throw "--mask-card が効いていません" }
+# exe の横の「読み取り係の設定.json」でも変えられること
+$cfg = Join-Path $app '読み取り係の設定.json'
+'{"format":"meisai-ocr-settings","version":1,"mask":{"mynumber":"last4","secret":"all","card":"none"}}' | Out-File -Encoding utf8 $cfg
+$j3 = (& (Join-Path $app 'meisai-ocr.exe') $one.FullName --json-stdout --no-wait --no-open) -join $NL | ConvertFrom-Json
+Remove-Item $cfg
+if ($j3.mask.mynumber -ne 'last4' -or $j3.mask.card -ne 'none') { throw "読み取り係の設定.json が効いていません" }
 
 $acc = node (Join-Path $root 'tests\ocr-bench\field_accuracy.js') $out.FullName
 Write-Host ($acc -join $NL)

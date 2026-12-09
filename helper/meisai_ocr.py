@@ -7,12 +7,14 @@
 
 - 通信しない: 起動直後にネットワーク接続を禁止する（モデルは同梱。ダウンロードもしない）。
 - 文字認識: PP-OCRv6 small（PaddleOCR のモデル、Apache-2.0）を RapidOCR（Apache-2.0）と ONNX Runtime（MIT）で動かす。
-- 12桁以上の数字の並び（カード番号・マイナンバーなど）は、結果に書く前に伏せる。
+- 番号を伏せる: マイナンバー・暗証番号など・カード番号を、明細ノートで選んだ伏せ方（引数か「読み取り係の設定.json」）で伏せてから結果に書く。
+  既定はマイナンバー・暗証番号は全部、カード番号は下4桁を残す。インボイスの登録番号（T＋13桁）は残す。
 
 使い方:
   ダブルクリック          → 横の「ここに画像を入れる」フォルダの中身をまとめて読む
   ファイルをドラッグ＆ドロップ → そのファイルを読む
   meisai-ocr 画像やフォルダ … [--out 出力フォルダ] [--no-wait] [--no-open] [--json-stdout]
+             [--mask-mynumber none|all|last2|last4] [--mask-secret …] [--mask-card …]
 """
 import argparse
 import base64
@@ -25,7 +27,7 @@ import socket
 import sys
 import time
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 IMAGE_EXT = {'.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff'}
 PDF_EXT = {'.pdf'}
 INBOX = 'ここに画像を入れる'
@@ -48,14 +50,89 @@ def block_network():
 
 
 # ---------------------------------------------------------------- 番号を伏せる
-_REG = re.compile(r'([TＴ])\s*[-－]?\s*([0-9０-９](?:[\s\-－]?[0-9０-９]){12})')
-_LONG = re.compile(r'[0-9０-９](?:[\s\-－]?[0-9０-９]){11,}')
+MODES = ('none', 'all', 'last2', 'last4')
+MASK_DEFAULTS = {'mynumber': 'all', 'secret': 'all', 'card': 'last4'}
+MASK = dict(MASK_DEFAULTS)
+SETTINGS_FILE = '読み取り係の設定.json'
+_SEP = r'[\s　]*[:：=＝は]?[\s　]*'
+_DIGITS = r'[0-9０-９](?:[\s\-－ー]?[0-9０-９])*'
+_RE_SECRET = re.compile(r'(暗証番号|暗証|パスワード|ﾊﾟｽﾜｰﾄﾞ|password|passcode|PIN|ＰＩＮ|CVV|CVC|セキュリティコード|ｾｷｭﾘﾃｨｺｰﾄﾞ)(' + _SEP + r')([0-9A-Za-z０-９Ａ-Ｚａ-ｚ!#$%&*+\-_.@]{3,})', re.I)
+_RE_MYKEY = re.compile(r'(マイナンバー|ﾏｲﾅﾝﾊﾞｰ|個人番号)(' + _SEP + r')(' + _DIGITS + ')')
+_RE_RUN = re.compile(r'(?<![0-9０-９])[0-9０-９](?:[ \-－][0-9０-９]|[0-9０-９])*(?![0-9０-９])')
+_Z2H = str.maketrans('０１２３４５６７８９', '0123456789')
 
 
-def mask_numbers(text):
-    """インボイスの登録番号（T＋13桁）は「T(登録番号)」に、ほかの12桁以上の数字の並びは「＊＊＊＊」にする。"""
-    t = _REG.sub(lambda m: m.group(1) + '(登録番号)', text)
-    return _LONG.sub('＊＊＊＊', t)
+def my_number_ok(d):
+    """マイナンバーの検査用数字（平成26年総務省令第85号 第5条の算式）。"""
+    if not re.fullmatch(r'\d{12}', d):
+        return False
+    s = 0
+    for n in range(1, 12):
+        p = int(d[11 - n])
+        q = n + 1 if n <= 6 else n - 5
+        s += p * q
+    r = s % 11
+    return (0 if r <= 1 else 11 - r) == int(d[11])
+
+
+def luhn_ok(d):
+    if not re.fullmatch(r'\d{14,16}', d):
+        return False
+    s = 0
+    for i, ch in enumerate(reversed(d)):
+        x = int(ch)
+        if i % 2:
+            x *= 2
+            if x > 9:
+                x -= 9
+        s += x
+    return s % 10 == 0
+
+
+def mask_value(v, mode):
+    if mode == 'none':
+        return v
+    keep = {'last2': 2, 'last4': 4}.get(mode, 0)
+    chars = [c for c in v if re.match(r'[0-9０-９A-Za-zＡ-Ｚａ-ｚ]', c)]
+    return '＊＊＊＊' + (''.join(chars[-keep:]) if keep else '')
+
+
+def mask_numbers(text, opts=None):
+    """種類ごとの伏せ方で伏せる: マイナンバー（言葉の後の数字・検査用数字が合う12桁）、
+    暗証番号・パスワード・PIN・CVV（言葉の後の値）、カード番号（Luhn が合う14〜16桁）。
+    インボイスの登録番号（T＋13桁）・JAN・取引番号などはそのまま残す。"""
+    o = opts or MASK
+    t = _RE_SECRET.sub(lambda m: m.group(1) + m.group(2) + mask_value(m.group(3), o['secret']), text)
+    t = _RE_MYKEY.sub(lambda m: m.group(1) + m.group(2) + mask_value(m.group(3), o['mynumber']), t)
+
+    def run(m):
+        d = re.sub(r'[ \-－]', '', m.group(0).translate(_Z2H))
+        if luhn_ok(d):
+            return mask_value(m.group(0), o['card'])
+        if my_number_ok(d):
+            return mask_value(m.group(0), o['mynumber'])
+        return m.group(0)
+    return _RE_RUN.sub(run, t)
+
+
+def load_mask_settings(here, args):
+    """伏せ方: exe の横の「読み取り係の設定.json」（明細ノートの設定画面で作れる）→ 引数の順に決める。"""
+    m = dict(MASK_DEFAULTS)
+    p = os.path.join(here, SETTINGS_FILE)
+    if os.path.isfile(p):
+        try:
+            with open(p, encoding='utf-8-sig') as f:
+                cfg = json.load(f)
+            for k in m:
+                if (cfg.get('mask') or {}).get(k) in MODES:
+                    m[k] = cfg['mask'][k]
+        except Exception:
+            pass
+    for k, a in (('mynumber', args.mask_mynumber), ('secret', args.mask_secret), ('card', args.mask_card)):
+        if a:
+            m[k] = a
+    MASK.update(m)
+    return m
 
 
 # ---------------------------------------------------------------- 行のまとめ直し
@@ -242,6 +319,7 @@ def run(paths, engine_name='ppocr', log=print):
         return result
     engine = make_engine(engine_name)
     result['engine'] = {'name': engine.name, 'version': engine.version}
+    result['mask'] = dict(MASK)
     for n, path in enumerate(files, 1):
         base = os.path.basename(path)
         ext = os.path.splitext(base)[1].lower()
@@ -293,9 +371,13 @@ def main(argv=None):
     ap.add_argument('--no-wait', action='store_true', help='終わったあと Enter を待たない')
     ap.add_argument('--no-open', action='store_true', help='終わったあと結果のフォルダを開かない')
     ap.add_argument('--json-stdout', action='store_true', help='結果の JSON を標準出力に出す（ファイルは作らない）')
+    ap.add_argument('--mask-mynumber', choices=MODES, help='マイナンバーの伏せ方（既定 all）')
+    ap.add_argument('--mask-secret', choices=MODES, help='暗証番号・パスワード・PIN・CVV の伏せ方（既定 all）')
+    ap.add_argument('--mask-card', choices=MODES, help='カード番号の伏せ方（既定 last4）')
     ap.add_argument('--version', action='version', version='meisai-ocr ' + VERSION)
     a = ap.parse_args(argv)
     here = app_dir()
+    load_mask_settings(here, a)
     double_clicked = not a.paths
     paths = a.paths or [os.path.join(here, INBOX)]
     if double_clicked and not os.path.isdir(paths[0]):

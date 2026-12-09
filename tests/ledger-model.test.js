@@ -94,12 +94,54 @@ test('練習用の家族: 1年分が入り、仕訳が成り立つ', () => {
   const b = L.businessTotals(st); assert.ok(b.income > 0 && b.expense > 0); assert.ok(b.big.some((x) => /ヨドバシ/.test(x.desc)));
 });
 
-test('保存と読み込み: 形を確かめ、番号が入ったファイルは読まない', () => {
+test('保存と読み込み: 形を確かめ、番号はノートに入っている伏せ方で伏せる', () => {
   const st = MN.demo.build(2026); const back = M.load(M.serialize(st));
   assert.equal(back.txns.length, st.txns.length); assert.equal(back.rules.length, st.rules.length);
+  assert.deepEqual(back.settings.mask, MN.guard.DEFAULTS, '伏せ方の設定はノートに入る');
   assert.throws(() => M.load({ format: 'other' }));
-  const bad = JSON.parse(M.serialize(st)); bad.txns[0].memo = 'カード番号 4980123456789012';
-  assert.throws(() => M.load(bad), /番号/);
+  const bad = JSON.parse(M.serialize(st)); bad.txns[0].memo = 'カード 4111111111111111 / 個人番号 123456789018';
+  assert.equal(M.load(bad).txns[0].memo, 'カード ＊＊＊＊1111 / 個人番号 ＊＊＊＊');
+  bad.settings.mask = { mynumber: 'none', secret: 'none', card: 'none' };
+  assert.equal(M.load(bad).txns[0].memo, 'カード 4111111111111111 / 個人番号 123456789018', '伏せないを選んだノートはそのまま');
   const bad2 = JSON.parse(M.serialize(st)); bad2.year = 1800; assert.throws(() => M.load(bad2));
-  assert.throws(() => M.addAccount(st, 'マイナンバー用', 'bank', 'household'));
+  assert.equal(M.addAccount(st, 'カード 4111111111111111', 'card', 'household').name, 'カード ＊＊＊＊1111');
+});
+
+test('ゴミ箱: 消した明細は戻せる。分ける。鍵のかかった月は変えられない', () => {
+  const { st, home } = book();
+  add(st, home, [{ date: '2026-03-01', desc: 'コープみどり', amount: 3000, dir: 'out' }, { date: '2026-04-01', desc: 'ことりマート', amount: 500, dir: 'out' }]);
+  const [a] = st.txns;
+  assert.equal(M.removeTxns(st, [a.id], '削除'), 1); assert.equal(st.txns.length, 1); assert.equal(st.trash.length, 1);
+  assert.equal(M.restoreTrash(st, [a.id]), 1); assert.equal(st.txns.length, 2); assert.equal(st.trash.length, 0);
+  const n = M.split(st, a.id, 800, { kakei: 'daily' }); assert.equal(a.amount, 2200); assert.equal(n.amount, 800); assert.equal(n.kakei, 'daily');
+  assert.throws(() => M.split(st, a.id, 2200));
+  M.lock(st, '2026-03'); assert.equal(M.isLocked(st, '2026-03-15'), true); assert.equal(M.isLocked(st, '2026-04-01'), false);
+  assert.throws(() => M.removeTxns(st, [a.id]), /鍵/); assert.throws(() => M.split(st, a.id, 100), /鍵/);
+  const r = add(st, home, [{ date: '2026-03-20', desc: '鍵の月', amount: 10, dir: 'out' }]); assert.equal(r.locked, 1); assert.equal(r.added, 0);
+  M.lock(st, '2026'); assert.equal(M.isLocked(st, '2026-12-31'), true); M.unlock(st, '2026'); M.unlock(st, '2026-03');
+  assert.equal(M.removeTxns(st, [a.id]), 1);
+  assert.equal(M.nextYear(st).settings.locks.length, 0);
+});
+
+test('まとめる: 読み込んだノートの、無い明細・口座・ルールだけを足す', () => {
+  const st = MN.demo.build(2026); const other = M.load(M.serialize(st));
+  other.txns.push({ id: 'tX', date: '2026-12-30', desc: '追加の明細', amount: 1234, dir: 'out', accountId: 'a-cash' });
+  other.rules.push({ id: 'rX', key: 'ﾃｽﾄ', dir: 'out', kakei: 'food' });
+  const r = M.merge(st, other); assert.equal(r.txns, 1); assert.equal(r.rules, 1); assert.equal(r.dup, st.txns.length - 1);
+  assert.throws(() => M.merge(st, M.create(2025)));
+});
+
+test('戻る・進む（何段でも）と自動の控え（直近20個＋日ごと）', () => {
+  const H = MN.history; const h = H.createHistory(3);
+  let cur = 'v0';
+  for (const v of ['v1', 'v2', 'v3', 'v4']) { H.record(h, cur, v + 'にした'); cur = v; }
+  assert.equal(h.undo.length, 3, '上限まで');
+  let x = H.undo(h, cur); assert.equal(x.snap, 'v3'); assert.equal(x.label, 'v4にした'); cur = x.snap;
+  x = H.undo(h, cur); cur = x.snap; assert.equal(cur, 'v2');
+  x = H.redo(h, cur); cur = x.snap; assert.equal(cur, 'v3'); assert.ok(H.canRedo(h));
+  H.record(h, cur, '別の変更'); assert.equal(H.canRedo(h), false, '新しく変えたら進むは消える');
+  let list = [];
+  for (let d = 1; d <= 30; d++) for (let k = 0; k < 3; k++) list = H.addSnapshot(list, { at: '2026-11-' + String(d).padStart(2, '0') + ' 1' + k + ':00', data: d + '-' + k }, { recent: 20, daily: 14 });
+  const days = new Set(list.map((s) => s.at.slice(0, 10)));
+  assert.ok(list.length <= 34 && list.length >= 20); assert.ok(days.size >= 14); assert.equal(list[list.length - 1].data, '30-2');
 });

@@ -18,7 +18,16 @@
 | 家事関連費（家事按分）: 業務に必要な部分を明らかに区分できる場合のその部分だけが必要経費 | 国税庁 タックスアンサー No.2210「必要経費の知識」 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2210.htm |
 | 勘定科目（青色申告決算書の経費の欄）・事業主貸／事業主借・家事関連費の記帳 | 国税庁「帳簿の記帳のしかた（事業所得者用）」 https://www.nta.go.jp/taxes/shiraberu/shinkoku/kojin_jigyo/kichou03.pdf |
 | 取得価額10万円未満は全額をその年の必要経費（10万円以上は減価償却の対象か確かめる注意を出す） | 国税庁 タックスアンサー No.2100「減価償却のあらまし」 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2100.htm |
+| 決算書の欄（仕事の分類ごとの合計の並び・欄の名前） | 国税庁「所得税青色申告決算書（一般用）」 https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r07/10.pdf 、「収支内訳書（一般用）」 https://www.nta.go.jp/taxes/shiraberu/shinkoku/yoshiki/01/shinkokusho/pdf/r07/05.pdf （令和7年分の様式） |
 | 医療費の引き渡し先の形 | 申告ノートの取り込み用JSON（shinkoku-note-import v1、申告ノートの schema/import.schema.json） |
+
+## 番号を伏せる
+| 内容 | 出典 |
+|---|---|
+| マイナンバーの検査用数字（P1〜P11 と Qn の算式） | 平成26年総務省令第85号 第5条（検査用数字を算出する算式） https://laws.e-gov.go.jp/law/426M60000008085 |
+| カード番号の検査（Luhn の算式） | ISO/IEC 7812-1 の検査数字の算式（公開の説明: https://en.wikipedia.org/wiki/Luhn_algorithm ） |
+| インボイスの登録番号（T＋13桁）を残す理由: 仕入税額控除には登録番号の記載された請求書等の保存が要る | 国税庁 タックスアンサー No.6498「適格請求書等保存方式（インボイス制度）」 https://www.nta.go.jp/taxes/shiraberu/taxanswer/shohi/6498.htm 、「インボイス制度について」 https://www.nta.go.jp/taxes/shiraberu/zeimokubetsu/shohi/keigenzeiritsu/invoice_about.htm |
+| File System Access API（ファイルへの自動保存） | WICG File System Access https://wicg.github.io/file-system-access/ 、MDN「showSaveFilePicker()」 https://developer.mozilla.org/docs/Web/API/Window/showSaveFilePicker |
 
 ## 銀行・カードの CSV
 | 形 | 出典 | 確かめたこと |

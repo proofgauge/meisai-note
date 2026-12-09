@@ -71,7 +71,7 @@
     Object.assign(r, { kakei: t.kakei, kamoku: t.kamoku || null, biz: t.biz == null ? null : t.biz, medical: t.medical ? t.medical.kind : null, label: String(t.desc).slice(0, 40), updated: U().localStamp().slice(0, 10) });
     r.hits = (r.hits || 0) + 1;
     let updated = 0;
-    for (const o of state.txns) { if (o === t || o.confirmed) continue; if (U().merchantKey(o.desc) === key && o.dir === t.dir) { apply(state, o); updated++; } }
+    for (const o of state.txns) { if (o === t || o.confirmed || (MN.model && MN.model.isLocked(state, o.date))) continue; if (U().merchantKey(o.desc) === key && o.dir === t.dir) { apply(state, o); updated++; } }
     return { rule: r, updated };
   }
   function reclassifyAll(state) { let n = 0; for (const t of state.txns) if (!t.confirmed) { apply(state, t); n++; } return n; }
