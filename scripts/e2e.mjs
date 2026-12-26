@@ -273,14 +273,54 @@ try {
   await b.click('#undo'); await sleep(100);
 
   // ファイルへの自動保存（本物の保存先の画面は人が選ぶので、同じ形の受け口でつなぐ）
-  await b.eval('window.__w=[];App.useFileHandle({name:"明細ノート_2026.json",createWritable:async()=>{let s="";return {write:async(x)=>{s+=x},close:async()=>{window.__w.push(s)}}}},false)'); await sleep(300);
+  // テスト用の保存先。名前は IndexedDB に残り、書いた内容はこの画面で検査できる。
+  const attach = (remember = false) => b.eval(`(() => {
+    window.__w = [];
+    class TestFile {
+      name = "明細ノート_2026.json";
+      async createWritable() {
+        let data;
+        return { write: async s => { data = s }, close: async () => __w.push(data) };
+      }
+    }
+    return App.useFileHandle(new TestFile(), ${remember});
+  })()`);
+  await attach();
   await b.eval('App.editField(' + J(fid) + ',"kakei","food",true)'); await sleep(1800);
   const wr = await b.eval('(()=>{const s=window.__w[window.__w.length-1];return {n:window.__w.length, same:s===MN.model.serialize(App.state), head:document.querySelector("#filestate").innerText}})()');
   ok('ファイルへの自動保存: 変えるたびに選んだファイルへ書き、上に「自動保存中」と出る', wr.n >= 2 && wr.same && /自動保存中/.test(wr.head), J(wr));
-  const bu1 = await b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
-  await b.eval('App.fileHandle=null;App.fileStatus="none";App.dirty=true;App.header()');
-  const bu2 = await b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
-  ok('保存していない変更があるときだけ、閉じる前に確かめる（自動保存中は聞かない）', !bu1 && bu2, J({ bu1, bu2 }));
+  const order = await b.eval(`(async () => {
+    let first, second, active = 0, max = 0;
+    const amounts = [], file = { createWritable: async () => {
+      max = Math.max(max, ++active);
+      let amount;
+      return {
+        write: async s => { amount = JSON.parse(s).txns[0].amount },
+        close: async () => { await new Promise(resolve => { if (!first) first = resolve; else second = resolve }); amounts.push(amount); active-- }
+      };
+    }};
+    const wait = () => new Promise(resolve => setTimeout(resolve, 0));
+    const old = App.state.txns[0].amount, initial = App.useFileHandle(file, false);
+    await wait();
+    App.mutate("金額の訂正", st => { st.txns[0].amount++ });
+    const updated = App.writeFile();
+    await wait(); first(); await initial; await wait();
+    const pending = App.dirty;
+    second(); await updated;
+    const ok = max === 1 && pending && !App.dirty && amounts.join() === [old, old + 1].join();
+    App.undo();
+    return ok;
+  })()`);
+  ok('先の保存が遅れても次の訂正を未保存のまま区別し、順番に保存する', order);
+  await attach();
+  const asksBeforeClose = () => b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
+  const saved = !await asksBeforeClose();
+  await b.eval('App.changed({noSnap:true})');
+  ok('ファイルへの保存が終わるまで、閉じる前に確かめる', saved && await asksBeforeClose());
+  await b.eval('App.useFileHandle({createWritable:async()=>{throw new Error("書き込み不可")}},false)');
+  ok('最初の保存に失敗したとき、成功の知らせに変わらず再開できる', /保存できませんでした/.test(await toast()) && await b.eval('App.dirty && App.fileStatus==="paused" && !!document.querySelector("[data-act=resumefile]")'));
+  await b.eval('App.fileHandle=null;App.fileStatus="none";App.header()');
+  ok('ファイルを選ばず未保存のときも閉じる前に確かめる', await asksBeforeClose());
   await b.click('[data-tab="home"]');
   ok('自動保存を使わないときは、最後に保存した日時と「控えをダウンロード」をやさしく出す', await b.eval('/まだファイルに保存していません|最後に保存/.test(document.querySelector("#main").innerText) && !!document.querySelector("#main [data-act=backup]")'));
   const bk = await download('#main [data-act="backup"]'); const nS = await txCount();
@@ -288,13 +328,16 @@ try {
 
   // 保存したノートを開く: 足す / 入れ替える
   await b.eval('App.deleteTxn(' + J(fid) + ')'); const nAfterDel = await txCount();
+  await attach();
   await intake([bk.path]); await b.waitFor('!!document.querySelector("[data-act=notemerge]")');
   await b.click('[data-act="notemerge"]'); await sleep(250);
   ok('保存したノートを入れると「足す / 入れ替える」を聞き、足すと無い明細だけ足す', (await txCount()) === nAfterDel + 1, 'n=' + (await txCount()));
+  ok('今のノートに足すときは同じ保存先を使う', await b.eval('App.fileStatus==="on"'));
   await b.eval('App.deleteTxn(' + J(fid) + ')');
   await intake([bk.path]); await b.waitFor('!!document.querySelector("[data-act=notereplace]")');
   await b.click('[data-act="notereplace"]'); await sleep(250);
   ok('入れ替えると保存したときの状態になり、入れ替える前の控えが残る', (await txCount()) === nS && (await b.eval('App.snapshots().some(s=>/入れ替える前/.test(s.label))')));
+  ok('同じ年の別のノートに入れ替えたときも前のファイルへの保存は止まる', await b.eval('!App.fileHandle && !App.lastFileSave && App.fileStatus==="none"'));
   const tampered = JSON.parse(Buffer.from(bk.bytes).toString('utf8')); tampered.txns[0].memo = '暗証番号 1234'; const tp = path.join(work, '番号入りのノート.json'); fs.writeFileSync(tp, JSON.stringify(tampered));
   await intake([tp]); await b.waitFor('!!document.querySelector("[data-act=notereplace]")'); await b.click('[data-act="notereplace"]'); await sleep(250);
   ok('暗証番号の入ったノートを開くと、その番号を伏せて開く', (await b.eval('App.state.txns[0].memo')) === '暗証番号 ＊＊＊＊', await b.eval('App.state.txns[0].memo'));
@@ -321,8 +364,19 @@ try {
 
   // 開き直し
   const nR = await txCount();
+  await attach(true);
+  ok('保存先の印はブラウザの写しだけにあり、ファイルには入らない', await b.eval('!!JSON.parse(localStorage.getItem("meisai-note:v1")).localFileId && !("localFileId" in JSON.parse(__w[0]))'));
+
   await b.goto(url); await b.waitFor('typeof App === "object" && App.state && App.state.txns.length > 0');
   ok('閉じて開き直しても続きから（ブラウザの中に自動保存）', (await txCount()) === nR);
+
+  // TestFile のメソッドは保存されないため、開き直すと権限の確認待ちになる。
+  await b.waitFor('App.fileStatus==="paused"');
+  ok('同じノートを開き直したときは、覚えた保存先で再開できる', await b.eval('App.fileHandle?.name==="明細ノート_2026.json" && !!document.querySelector("[data-act=resumefile]")'));
+  await b.eval('(()=>{const k="meisai-note:v1";const s=JSON.parse(localStorage.getItem(k));s.localFileId="another";localStorage.setItem(k,JSON.stringify(s))})()');
+  await b.goto(url);
+  ok('保存先の印が違うときは、明細を読み込んでも自動保存は再開しない',
+    (await txCount()) === nR && await b.eval('!App.fileHandle && App.fileStatus==="none"'));
 
   // 見やすさ・キーボード
   await b.click('#bigtoggle'); await sleep(100);
@@ -335,17 +389,59 @@ try {
   ok('薄い文字も白地との差（コントラスト比）が 7:1 以上', contrast >= 7, 'ratio=' + contrast.toFixed(2));
 
   // 控えも含めて完全に消す（入力して確かめる）
-  const storageState = () => b.eval('(async()=>{const dbs=(await indexedDB.databases()).map(d=>d.name);let h=null;try{h=await new Promise((ok)=>{const r=indexedDB.open("meisai-note");r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains("kv"))return ok(false);const q=db.transaction("kv").objectStore("kv").get("fileHandle");q.onsuccess=()=>ok(!!q.result);q.onerror=()=>ok(false)};r.onerror=()=>ok(null)})}catch(e){}return {note:!!localStorage.getItem("meisai-note:v1"),snaps:JSON.parse(localStorage.getItem("meisai-note:snaps")||"[]").length,ui:!!localStorage.getItem("meisai-note:ui"),handle:h,dbs,txns:App.state.txns.length,trash:App.state.trash.length,undo:App.hist.undo.length}})()');
-  await b.eval('App.state=MN.demo.build(2026);App.state.settings.started=true;App.useFileHandle({name:"x.json",createWritable:async()=>({write:async()=>{},close:async()=>{}})},true)'); await sleep(300);
+  const storageState = () => b.eval(`(async () => {
+    const dbs = (await indexedDB.databases()).map(d => d.name);
+    const handle = dbs.includes("meisai-note") && await new Promise((resolve, reject) => {
+      const open = indexedDB.open("meisai-note");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const q = db.transaction("kv").objectStore("kv").get("fileHandle");
+        q.onsuccess = () => resolve(!!q.result);
+        q.onerror = () => reject(q.error);
+        db.close();
+      };
+    });
+    return {note:!!localStorage.getItem("meisai-note:v1"),snaps:JSON.parse(localStorage.getItem("meisai-note:snaps")||"[]").length,
+      handle,dbs,txns:App.state.txns.length,trash:App.state.trash.length,undo:App.hist.undo.length};
+  })()`);
+  await b.eval('App.state=MN.demo.build(2026);App.state.settings.started=true');
+  await attach(true);
   await b.eval('App.deleteTxn(App.state.txns[0].id);App.snapshot("テスト")'); await sleep(400);
   await b.click('[data-tab="settings"]');
   ok('設定に「記録を全部消す（戻せる）」と「控えも含めて完全に消す」が別々に並び、戻せないことが書いてある', await b.eval('!!document.querySelector("[data-act=reset]") && !!document.querySelector("[data-act=wipe]") && /これは戻せません/.test(document.querySelector(".delopts").innerText)'), await b.eval('(document.querySelector(".delopts")||{}).innerText'));
   // 今までの「全部消す」は戻せる
   const before = await storageState();
   await b.click('[data-act="reset"]'); await b.waitFor('!!document.querySelector("[data-act=confirmok]")'); await b.click('[data-act="confirmok"]'); await sleep(300);
+  await sleep(1300);
   const afterReset = await storageState();
+  ok('「記録を全部消す」の後、予約時刻を過ぎても選んだファイルに空のノートを書かない',
+    before.handle && !afterReset.handle && await b.eval('!App.fileHandle && __w.length>0 && __w.every(s=>JSON.parse(s).txns.length>0)'));
   await b.click('#undo'); await sleep(300);
   ok('今までの「全部消す」はそのまま: ノートは消えるが控えは残り、「戻る」で戻せる', afterReset.txns === 0 && afterReset.snaps >= before.snaps && (await txCount()) === before.txns, J({ before, afterReset }));
+  await attach();
+  await b.click('#redo');
+  ok('「進む」で再び初期化しても「戻る」の後に選んだファイルに書かない', await b.eval('!App.fileHandle && App.state.txns.length===0'));
+  await b.click('#undo');
+
+  // 年の切り替えと、書き込み中に別のノートに移る操作
+  await b.click('[data-tab="settings"]');
+  await b.eval(`window.__stream = [];
+    window.__saving = App.useFileHandle({
+      createWritable: async () => ({
+        write: () => new Promise(resolve => { window.__finish = resolve }),
+        abort: async () => __stream.push("abort"), close: async () => __stream.push("close")
+      })
+    }, false); undefined`);
+  await b.waitFor('typeof __finish==="function"');
+  await b.click('[data-act="nextyear"]'); await b.click('[data-act="confirmok"]');
+  await b.eval('__finish(); __saving');
+  ok('年の切り替えで書き込み途中の保存を取り消し、新しいノートの保存先を選べる',
+    await b.eval('App.state.year===2027 && !App.fileHandle && !App.lastFileSave && __stream.join()==="abort" && !document.querySelector("#tabs").hidden'));
+  await attach();
+  await b.click('#undo');
+  ok('年を戻しても翌年用のファイルには書かない', await b.eval('App.state.year===2026 && !App.fileHandle'));
+  await attach(true);
   // 完全に消す
   await b.click('[data-tab="settings"]'); await b.click('[data-act="wipe"]'); await b.waitFor('!!document.querySelector("#wipe-in")');
   const wt = await modalText();

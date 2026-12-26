@@ -64,10 +64,13 @@
       '<p class="muted small">インボイスの登録番号（T＋13桁）・商品のバーコード番号・取引番号は伏せません。伏せた番号は元に戻せません。マイナンバーや暗証番号そのものは、国の申請のサイト（e-Tax・マイナポータル）でだけ使ってください。</p>' +
       '<p class="row"><button class="btn small ghost" data-act="helpersettings">読み取り係用の設定ファイルを保存</button><span class="muted small">保存した「読み取り係の設定.json」を meisai-ocr.exe の横に置くと、写真の読み取りでも同じ伏せ方になります。</span></p></div>';
   }
+  App.fileRow = function () {
+    return App.fileApi() ? (App.fileHandle && App.fileStatus === 'on' ? '<p class="okbox">● 「' + e(App.fileHandle.name || 'ファイル') + '」に自動で保存しています' + (App.lastFileSave ? '（最後 ' + e(App.lastFileSave.slice(11, 16)) + '）' : '') + '。 <button class="btn small ghost" data-act="choosefile">別のファイルにする</button></p>' : '<p class="row"><button class="btn" data-act="choosefile">ファイルに自動で保存する</button><span class="muted small">保存先を一度選ぶと、変えるたびにそのファイルへ自動で保存します。</span></p>') : '<p class="muted">このブラウザはファイルへの自動保存に対応していません（Chrome・Edge なら使えます）。ときどき「控えをダウンロード」で保存してください。</p>';
+  };
   function protectSection() {
     const st = App.state, s = MN.model.stats(st), snaps = App.snapshots().length, L = st.settings.locks || [];
-    const fileRow = App.fileApi() ? (App.fileHandle && App.fileStatus === 'on' ? '<p class="okbox">● 「' + e(App.fileHandle.name || 'ファイル') + '」に自動で保存しています' + (App.lastFileSave ? '（最後 ' + e(App.lastFileSave.slice(11, 16)) + '）' : '') + '。 <button class="btn small ghost" data-act="choosefile">別のファイルにする</button></p>' : '<p class="row"><button class="btn" data-act="choosefile">ファイルに自動で保存する</button><span class="muted small">保存先を一度選ぶと、変えるたびにそのファイルへ自動で保存します。</span></p>') : '<p class="muted">このブラウザはファイルへの自動保存に対応していません（Chrome・Edge なら使えます）。ときどき「控えをダウンロード」で保存してください。</p>';
-    return '<div class="card" id="protect"><h2>データを守る</h2>' + fileRow +
+    return '<div class="card" id="protect"><h2>データを守る</h2><div id="file-row">' + App.fileRow() + '</div>' +
+      (App.fileApi() ? '<p class="muted small">ノートを入れ替えたり、来年のノートを作ったり、控えに戻したりすると自動保存は止まります。新しい保存先を選んでください。</p>' : '') +
       '<p class="row"><button class="btn sec" data-act="backup">控えをダウンロード</button><button class="btn sec" data-act="snaps">前の状態に戻す（' + snaps + '）</button><button class="btn sec" data-act="trash">ゴミ箱（' + s.trash + '件）</button></p>' +
       '<p class="muted small">「戻る」「進む」は画面の上にいつもあります（Ctrl+Z / Ctrl+Y でも）。消した明細はゴミ箱に入ります。数分ごとと毎日、自動で控えを取っています。</p>' +
       '<h3>締めて鍵をかける</h3><p class="muted small">済んだ月や年に鍵をかけると、うっかり変えることがなくなります。鍵はいつでも外せます。</p>' +
