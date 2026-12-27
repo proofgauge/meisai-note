@@ -131,6 +131,18 @@ test('まとめる: 読み込んだノートの、無い明細・口座・ルー
   assert.throws(() => M.merge(st, M.create(2025)));
 });
 
+test('同じ年のノートを入れ替えた場所は、戻る・進むを繰り返しても区別できる', () => {
+  const H = MN.history, h = H.createHistory();
+  H.record(h, '家計A', '入れ替え', true);
+  H.record(h, '家計B', '費目の変更');
+  assert.equal(H.undo(h, '家計Bを編集').switchesNote, false);
+  assert.equal(H.undo(h, '家計B').switchesNote, true);
+  assert.equal(H.redo(h, '家計A').switchesNote, true);
+  assert.equal(H.redo(h, '家計B').switchesNote, false);
+  assert.equal(H.undo(h, '家計Bを編集').snap, '家計B');
+  assert.equal(H.undo(h, '家計B').switchesNote, true);
+});
+
 test('戻る・進む（何段でも）と自動の控え（直近20個＋日ごと）', () => {
   const H = MN.history; const h = H.createHistory(3);
   let cur = 'v0';

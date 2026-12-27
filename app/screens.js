@@ -33,7 +33,7 @@
   function saveBanner() {
     const s = MN.model.stats(App.state);
     if (!s.count || (App.fileHandle && App.fileStatus === 'on')) return '';
-    return '<div class="card notice" role="status"><div><b>ノートをファイルにも保存しておくと安心です。</b> <span class="muted">' + (App.lastFileSave ? '最後に保存: ' + e(App.lastFileSave.slice(5, 16).replace('-', '月').replace(' ', '日 ')) : 'まだファイルに保存していません') + '</span></div><div class="row">' +
+    return '<div class="card notice" role="status"><div><b>ノートをファイルにも保存しておくと安心です。</b> <span class="muted">' + (App.lastDownload ? '最後の控えのダウンロード開始 ' + e(App.lastDownload.slice(5, 16).replace('-', '月').replace(' ', '日 ')) : 'まだファイルに保存していません') + '</span></div><div class="row">' +
       (App.fileApi() ? '<button class="btn" data-act="choosefile">ファイルに自動で保存する</button>' : '') + '<button class="btn sec" data-act="backup">控えをダウンロード</button></div></div>';
   }
   App.screens.home = function () {

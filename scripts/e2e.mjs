@@ -1,9 +1,11 @@
 // 配布 zip を展開し、file:// で 明細ノート.html をヘッドレス Chrome で実際に操作する確認（依存なし）。v0.2: 1つの入口・戻る/進む・ゴミ箱・控え・鍵・右クリックの操作・番号の伏せ方
 // 使い方: npm run release && node scripts/e2e.mjs
+//  - file:// が制限された環境では npm run e2e -- --loopback で配布HTMLを確認（file:// の検査は行わない）
 //  - 日本語と空白を含む場所に展開して開く。外部への通信が1件も起きないこと（Network のログ＋CSP）
 //  - CSV（Shift_JIS・UTF-8・見出しなし）、貼り付け、読み取り結果、Grok の JSON（だめな物ははじく）、直すと覚える、
 //    書き出し（実際にダウンロードして中身を検査）、保存と読み込み、番号の伏せ方、データを守る仕組み
 //  - 画面写真を docs/screenshots/ に保存する
+import { createServer } from 'node:http';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL, fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch } from './cdp.mjs';
@@ -18,16 +20,41 @@ const zipPath = path.join(root, 'release', 'meisai-note-v' + ver + '.zip');
 if (!fs.existsSync(zipPath)) { console.error('先に npm run release を実行してください'); process.exit(2); }
 for (const [name, data] of Object.entries(unzip(fs.readFileSync(zipPath)))) { const p = path.join(base, name); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, data); }
 const dir = path.join(base, 'meisai-note-v' + ver); const ex = (n) => path.join(dir, 'examples', n);
-const url = pathToFileURL(path.join(dir, '明細ノート.html')).href;
+const html = path.join(dir, '明細ノート.html');
+const loopback = process.argv.includes('--loopback');
+let url = pathToFileURL(html).href;
+const server = loopback ? createServer((req, res) => {
+  if (req.url === '/favicon.ico') { res.writeHead(204).end(); return; }
+  if (req.url !== '/note.html') { res.writeHead(404).end(); return; }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.end(fs.readFileSync(html));
+}) : null;
 const dl = path.join(work, 'ダウンロード'); fs.mkdirSync(dl);
 
 let pass = 0, fail = 0; const results = [];
 const ok = (name, cond, detail) => { results.push((cond ? '✓ ' : '✗ ') + name + (cond || !detail ? '' : ' — ' + detail)); cond ? pass++ : fail++; };
 const J = (x) => JSON.stringify(x);
 const b = await launch({ profile: path.join(work, 'profile'), width: 1280, height: 900 });
+if (server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  url = 'http://127.0.0.1:' + server.address().port + '/note.html';
+  console.log('ローカルHTTPで確認します。file:// での動作は未確認です。');
+}
+// 管理端末の拡張機能が画面に追加するローカル画像は、外部通信と分けて集計する。
+// 配布HTML自体から拡張機能を参照していないことも別途確認する。
+let extensionImages = 0;
+function extensionImage(event) {
+  const req = event.request;
+  return loopback && event.type === 'Image' && req.method === 'GET' && !req.postData &&
+    /^chrome-extension:\/\/[a-p]{32}\/[a-zA-Z0-9_./-]+\.(?:png|svg|webp)$/.test(req.url);
+}
 const external = [], errors = [];
 b.on((m) => {
-  if (m.method === 'Network.requestWillBeSent') { const u = m.params.request.url; if (!/^(file|data|blob|about):/.test(u)) external.push(u); }
+  if (m.method === 'Network.requestWillBeSent' && extensionImage(m.params)) { extensionImages++; return; }
+  if (m.method === 'Network.requestWillBeSent') { const u = m.params.request.url; if (!/^(file|data|blob|about):/.test(u) && !(loopback && (u === url || u === new URL('/favicon.ico', url).href))) external.push(u); }
   if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : m.params.exceptionDetails.text);
   if (m.method === 'Page.javascriptDialogOpening') b.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
 });
@@ -76,14 +103,14 @@ const menuClick = (label) => b.clickText('#cmenu button', label);
 try {
   await b.goto(url);
   await b.waitFor('typeof App === "object" && !!document.querySelector("#main").textContent');
-  ok('file:// で開ける（日本語と空白を含むフォルダ）', (await b.eval('document.title')).includes('明細ノート'));
+  ok(loopback ? 'ローカルHTTPで配布HTMLを開ける' : 'file:// で開ける（日本語と空白を含むフォルダ）', (await b.eval('document.title')).includes('明細ノート'));
   const csp = await b.eval('document.querySelector("meta[http-equiv=Content-Security-Policy]").content');
   ok('CSP で通信先を持たない（connect-src none）', /connect-src 'none'/.test(csp), csp);
   ok('はじめに「家計だけ / 個人事業もある」の2つだけを聞く', await b.eval('document.querySelectorAll("[data-act=start]").length===2 && /家計だけ/.test(document.querySelector("#main").innerText) && /個人事業もある/.test(document.querySelector("#main").innerText)'));
   ok('「戻る」「進む」が上にいつもあり、使えないときは灰色（押せない）', await b.eval('(()=>{const u=document.querySelector("#undo"),r=document.querySelector("#redo");return u.disabled&&r.disabled&&/戻る/.test(u.textContent)&&/進む/.test(r.textContent)&&!!u.querySelector(".ico")})()'));
   await snap(path.join(shots, '01-はじめの質問.png'));
   const fsa = await b.eval('({api: typeof window.showSaveFilePicker === "function", secure: window.isSecureContext, proto: location.protocol})');
-  ok('file:// でもファイルへの自動保存の仕組み（File System Access API）が使える状態', fsa.api && fsa.secure && fsa.proto === 'file:', J(fsa));
+  ok((loopback ? 'ローカルHTTP' : 'file://') + ' でもファイルへの自動保存の仕組み（File System Access API）が使える状態', fsa.api && fsa.secure && fsa.proto === (loopback ? 'http:' : 'file:'), J(fsa));
 
   await b.setValue('#h-year', '2026'); await b.click('[data-act="start"][data-mode="both"]'); await sleep(200);
   ok('「個人事業もある」で始めると、そのまま「入れる」画面になる', (await b.eval('App.state.year')) === 2026 && (await b.eval('App.state.settings.mode')) === 'both' && (await b.eval('App.tab')) === 'intake');
@@ -111,7 +138,11 @@ try {
   ok('「入れ替える」と今ある分はゴミ箱へ移り、入れる前の控えが残る', (await txCount()) === n4 && (await b.eval('App.state.trash.length')) === tr0 + aobaN && snaps1.some((l) => /を入れる前/.test(l)), 'trash ' + tr0 + '→' + (await b.eval('App.state.trash.length')) + ' ' + J(snaps1.slice(-3)));
 
   // 貼り付け
-  await b.click('[data-tab="intake"]'); await b.setValue('#paste', fs.readFileSync(ex('貼り付けの例.txt'), 'utf8'));
+  await b.click('[data-tab="intake"]');
+  const intakeHelp = await b.eval('document.querySelector("#main").innerText');
+  ok('貼り付けの練習は架空の見本で行い、外部送信を案内しない',
+    /架空の見本/.test(intakeHelp) && /外部サービスに送らない/.test(intakeHelp) && !/Grok Bot|SKILL[.]md/.test(intakeHelp));
+  await b.setValue('#paste', fs.readFileSync(ex('貼り付けの例.txt'), 'utf8'));
   await b.click('[data-act="paste"]'); await b.waitFor('!!document.querySelector("#pv-acct")');
   await b.click('[data-act="commitstmt"]'); await sleep(250);
   ok('明細を貼り付けて入れられる', (await txCount()) >= n4 + 4, 'n=' + (await txCount()));
@@ -131,7 +162,10 @@ try {
   // 写真をそのまま入れたら案内
   const img = path.join(work, 'レシートの写真.jpg'); fs.writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
   await intake([img]); await b.waitFor('!document.querySelector("#modal").hidden');
-  ok('写真をそのまま入れると、読み取り係・Grok の使い方を案内する', /直接読めません/.test(await modalText()) && /meisai-ocr/.test(await modalText()));
+  const imageHelp = await modalText();
+  ok('写真を選ぶと、本体だけで使える入力手順と別ソフトの注意を表示する',
+    /直接読めません/.test(imageHelp) && /CSV/.test(imageHelp) && /含まれません/.test(imageHelp) &&
+    /実行せず/.test(imageHelp) && /外部サービスに送らない/.test(imageHelp) && !/Grok Bot|SKILL[.]md/.test(imageHelp));
   await b.click('#modal-body [data-act="close"]');
 
   // Grok: 番号は伏せて入れる（はじかない）・形が違う物ははじく
@@ -273,14 +307,54 @@ try {
   await b.click('#undo'); await sleep(100);
 
   // ファイルへの自動保存（本物の保存先の画面は人が選ぶので、同じ形の受け口でつなぐ）
-  await b.eval('window.__w=[];App.useFileHandle({name:"明細ノート_2026.json",createWritable:async()=>{let s="";return {write:async(x)=>{s+=x},close:async()=>{window.__w.push(s)}}}},false)'); await sleep(300);
+  // テスト用の保存先。名前は IndexedDB に残り、書いた内容はこの画面で検査できる。
+  const attach = (remember = false) => b.eval(`(() => {
+    window.__w = [];
+    class TestFile {
+      name = "明細ノート_2026.json";
+      async createWritable() {
+        let data;
+        return { write: async s => { data = s }, close: async () => __w.push(data) };
+      }
+    }
+    return App.useFileHandle(new TestFile(), ${remember});
+  })()`);
+  await attach();
   await b.eval('App.editField(' + J(fid) + ',"kakei","food",true)'); await sleep(1800);
   const wr = await b.eval('(()=>{const s=window.__w[window.__w.length-1];return {n:window.__w.length, same:s===MN.model.serialize(App.state), head:document.querySelector("#filestate").innerText}})()');
   ok('ファイルへの自動保存: 変えるたびに選んだファイルへ書き、上に「自動保存中」と出る', wr.n >= 2 && wr.same && /自動保存中/.test(wr.head), J(wr));
-  const bu1 = await b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
-  await b.eval('App.fileHandle=null;App.fileStatus="none";App.dirty=true;App.header()');
-  const bu2 = await b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
-  ok('保存していない変更があるときだけ、閉じる前に確かめる（自動保存中は聞かない）', !bu1 && bu2, J({ bu1, bu2 }));
+  const order = await b.eval(`(async () => {
+    let first, second, active = 0, max = 0;
+    const amounts = [], file = { createWritable: async () => {
+      max = Math.max(max, ++active);
+      let amount;
+      return {
+        write: async s => { amount = JSON.parse(s).txns[0].amount },
+        close: async () => { await new Promise(resolve => { if (!first) first = resolve; else second = resolve }); amounts.push(amount); active-- }
+      };
+    }};
+    const wait = () => new Promise(resolve => setTimeout(resolve, 0));
+    const old = App.state.txns[0].amount, initial = App.useFileHandle(file, false);
+    await wait();
+    App.mutate("金額の訂正", st => { st.txns[0].amount++ });
+    const updated = App.writeFile();
+    await wait(); first(); await initial; await wait();
+    const pending = App.dirty;
+    second(); await updated;
+    const ok = max === 1 && pending && !App.dirty && amounts.join() === [old, old + 1].join();
+    App.undo();
+    return ok;
+  })()`);
+  ok('先の保存が遅れても次の訂正を未保存のまま区別し、順番に保存する', order);
+  await attach();
+  const asksBeforeClose = () => b.eval('(()=>{const e=new Event("beforeunload",{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented})()');
+  const saved = !await asksBeforeClose();
+  await b.eval('App.changed({noSnap:true})');
+  ok('ファイルへの保存が終わるまで、閉じる前に確かめる', saved && await asksBeforeClose());
+  await b.eval('App.useFileHandle({createWritable:async()=>{throw new Error("書き込み不可")}},false)');
+  ok('最初の保存に失敗したとき、成功の知らせに変わらず再開できる', /保存できませんでした/.test(await toast()) && await b.eval('App.dirty && App.fileStatus==="paused" && !!document.querySelector("[data-act=resumefile]")'));
+  await b.eval('App.fileHandle=null;App.fileStatus="none";App.header()');
+  ok('ファイルを選ばず未保存のときも閉じる前に確かめる', await asksBeforeClose());
   await b.click('[data-tab="home"]');
   ok('自動保存を使わないときは、最後に保存した日時と「控えをダウンロード」をやさしく出す', await b.eval('/まだファイルに保存していません|最後に保存/.test(document.querySelector("#main").innerText) && !!document.querySelector("#main [data-act=backup]")'));
   const bk = await download('#main [data-act="backup"]'); const nS = await txCount();
@@ -288,13 +362,16 @@ try {
 
   // 保存したノートを開く: 足す / 入れ替える
   await b.eval('App.deleteTxn(' + J(fid) + ')'); const nAfterDel = await txCount();
+  await attach();
   await intake([bk.path]); await b.waitFor('!!document.querySelector("[data-act=notemerge]")');
   await b.click('[data-act="notemerge"]'); await sleep(250);
   ok('保存したノートを入れると「足す / 入れ替える」を聞き、足すと無い明細だけ足す', (await txCount()) === nAfterDel + 1, 'n=' + (await txCount()));
+  ok('今のノートに足すときは同じ保存先を使う', await b.eval('App.fileStatus==="on"'));
   await b.eval('App.deleteTxn(' + J(fid) + ')');
   await intake([bk.path]); await b.waitFor('!!document.querySelector("[data-act=notereplace]")');
   await b.click('[data-act="notereplace"]'); await sleep(250);
   ok('入れ替えると保存したときの状態になり、入れ替える前の控えが残る', (await txCount()) === nS && (await b.eval('App.snapshots().some(s=>/入れ替える前/.test(s.label))')));
+  ok('同じ年の別のノートに入れ替えたときも前のファイルへの保存は止まる', await b.eval('!App.fileHandle && !App.lastFileSave && App.fileStatus==="none"'));
   const tampered = JSON.parse(Buffer.from(bk.bytes).toString('utf8')); tampered.txns[0].memo = '暗証番号 1234'; const tp = path.join(work, '番号入りのノート.json'); fs.writeFileSync(tp, JSON.stringify(tampered));
   await intake([tp]); await b.waitFor('!!document.querySelector("[data-act=notereplace]")'); await b.click('[data-act="notereplace"]'); await sleep(250);
   ok('暗証番号の入ったノートを開くと、その番号を伏せて開く', (await b.eval('App.state.txns[0].memo')) === '暗証番号 ＊＊＊＊', await b.eval('App.state.txns[0].memo'));
@@ -321,8 +398,19 @@ try {
 
   // 開き直し
   const nR = await txCount();
+  await attach(true);
+  ok('保存先の印はブラウザの写しだけにあり、ファイルには入らない', await b.eval('!!JSON.parse(localStorage.getItem("meisai-note:v1")).localFileId && !("localFileId" in JSON.parse(__w[0]))'));
+
   await b.goto(url); await b.waitFor('typeof App === "object" && App.state && App.state.txns.length > 0');
   ok('閉じて開き直しても続きから（ブラウザの中に自動保存）', (await txCount()) === nR);
+
+  // TestFile のメソッドは保存されないため、開き直すと権限の確認待ちになる。
+  await b.waitFor('App.fileStatus==="paused"');
+  ok('同じノートを開き直したときは、覚えた保存先で再開できる', await b.eval('App.fileHandle?.name==="明細ノート_2026.json" && !!document.querySelector("[data-act=resumefile]")'));
+  await b.eval('(()=>{const k="meisai-note:v1";const s=JSON.parse(localStorage.getItem(k));s.localFileId="another";localStorage.setItem(k,JSON.stringify(s))})()');
+  await b.goto(url);
+  ok('保存先の印が違うときは、明細を読み込んでも自動保存は再開しない',
+    (await txCount()) === nR && await b.eval('!App.fileHandle && App.fileStatus==="none"'));
 
   // 見やすさ・キーボード
   await b.click('#bigtoggle'); await sleep(100);
@@ -335,17 +423,59 @@ try {
   ok('薄い文字も白地との差（コントラスト比）が 7:1 以上', contrast >= 7, 'ratio=' + contrast.toFixed(2));
 
   // 控えも含めて完全に消す（入力して確かめる）
-  const storageState = () => b.eval('(async()=>{const dbs=(await indexedDB.databases()).map(d=>d.name);let h=null;try{h=await new Promise((ok)=>{const r=indexedDB.open("meisai-note");r.onsuccess=()=>{const db=r.result;if(!db.objectStoreNames.contains("kv"))return ok(false);const q=db.transaction("kv").objectStore("kv").get("fileHandle");q.onsuccess=()=>ok(!!q.result);q.onerror=()=>ok(false)};r.onerror=()=>ok(null)})}catch(e){}return {note:!!localStorage.getItem("meisai-note:v1"),snaps:JSON.parse(localStorage.getItem("meisai-note:snaps")||"[]").length,ui:!!localStorage.getItem("meisai-note:ui"),handle:h,dbs,txns:App.state.txns.length,trash:App.state.trash.length,undo:App.hist.undo.length}})()');
-  await b.eval('App.state=MN.demo.build(2026);App.state.settings.started=true;App.useFileHandle({name:"x.json",createWritable:async()=>({write:async()=>{},close:async()=>{}})},true)'); await sleep(300);
+  const storageState = () => b.eval(`(async () => {
+    const dbs = (await indexedDB.databases()).map(d => d.name);
+    const handle = dbs.includes("meisai-note") && await new Promise((resolve, reject) => {
+      const open = indexedDB.open("meisai-note");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const q = db.transaction("kv").objectStore("kv").get("fileHandle");
+        q.onsuccess = () => resolve(!!q.result);
+        q.onerror = () => reject(q.error);
+        db.close();
+      };
+    });
+    return {note:!!localStorage.getItem("meisai-note:v1"),snaps:JSON.parse(localStorage.getItem("meisai-note:snaps")||"[]").length,
+      handle,dbs,txns:App.state.txns.length,trash:App.state.trash.length,undo:App.hist.undo.length};
+  })()`);
+  await b.eval('App.state=MN.demo.build(2026);App.state.settings.started=true');
+  await attach(true);
   await b.eval('App.deleteTxn(App.state.txns[0].id);App.snapshot("テスト")'); await sleep(400);
   await b.click('[data-tab="settings"]');
   ok('設定に「記録を全部消す（戻せる）」と「控えも含めて完全に消す」が別々に並び、戻せないことが書いてある', await b.eval('!!document.querySelector("[data-act=reset]") && !!document.querySelector("[data-act=wipe]") && /これは戻せません/.test(document.querySelector(".delopts").innerText)'), await b.eval('(document.querySelector(".delopts")||{}).innerText'));
   // 今までの「全部消す」は戻せる
   const before = await storageState();
   await b.click('[data-act="reset"]'); await b.waitFor('!!document.querySelector("[data-act=confirmok]")'); await b.click('[data-act="confirmok"]'); await sleep(300);
+  await sleep(1300);
   const afterReset = await storageState();
+  ok('「記録を全部消す」の後、予約時刻を過ぎても選んだファイルに空のノートを書かない',
+    before.handle && !afterReset.handle && await b.eval('!App.fileHandle && __w.length>0 && __w.every(s=>JSON.parse(s).txns.length>0)'));
   await b.click('#undo'); await sleep(300);
   ok('今までの「全部消す」はそのまま: ノートは消えるが控えは残り、「戻る」で戻せる', afterReset.txns === 0 && afterReset.snaps >= before.snaps && (await txCount()) === before.txns, J({ before, afterReset }));
+  await attach();
+  await b.click('#redo');
+  ok('「進む」で再び初期化しても「戻る」の後に選んだファイルに書かない', await b.eval('!App.fileHandle && App.state.txns.length===0'));
+  await b.click('#undo');
+
+  // 年の切り替えと、書き込み中に別のノートに移る操作
+  await b.click('[data-tab="settings"]');
+  await b.eval(`window.__stream = [];
+    window.__saving = App.useFileHandle({
+      createWritable: async () => ({
+        write: () => new Promise(resolve => { window.__finish = resolve }),
+        abort: async () => __stream.push("abort"), close: async () => __stream.push("close")
+      })
+    }, false); undefined`);
+  await b.waitFor('typeof __finish==="function"');
+  await b.click('[data-act="nextyear"]'); await b.click('[data-act="confirmok"]');
+  await b.eval('__finish(); __saving');
+  ok('年の切り替えで書き込み途中の保存を取り消し、新しいノートの保存先を選べる',
+    await b.eval('App.state.year===2027 && !App.fileHandle && !App.lastFileSave && __stream.join()==="abort" && !document.querySelector("#tabs").hidden'));
+  await attach();
+  await b.click('#undo');
+  ok('年を戻しても翌年用のファイルには書かない', await b.eval('App.state.year===2026 && !App.fileHandle'));
+  await attach(true);
   // 完全に消す
   await b.click('[data-tab="settings"]'); await b.click('[data-act="wipe"]'); await b.waitFor('!!document.querySelector("#wipe-in")');
   const wt = await modalText();
@@ -498,11 +628,26 @@ try {
   await b.click('[data-tab="txns"]'); await sleep(250); await snap(path.join(shots, '17-この画面の読み方ボタン（確かめる）.png'));
   await b.eval('App.setUi("guideMode","short")');
 
+  if (extensionImages) console.log('端末の拡張機能のローカル画像 ' + extensionImages + ' 件');
+  ok('配布HTMLに拡張機能への参照なし', !/chrome-extension:/i.test(fs.readFileSync(html, 'utf8')));
     ok('操作のあいだ、外部への通信が1件も起きていない', externalBefore.length === 0 && external.filter((u) => !/example\.com/.test(u)).length === 0, external.slice(0, 5).join(' '));
+  const guarded = await b.eval(`(async () => {
+    const key = 'meisai-note:v1', snap = 'meisai-note:snaps';
+    const newest = JSON.stringify({...App.state, year: 2031});
+    const before = localStorage.getItem(snap);
+    localStorage.setItem(key, newest);
+    App.state.year = 2027;
+    App.saveNow();
+    App.snapshot('競合後');
+    await App.wipeAll();
+    return [localStorage.getItem(key) === newest, localStorage.getItem(snap) === before,
+      App.state.year === 2027, document.querySelector('#filestate').textContent.includes('別のタブ')];
+  })()`);
+  ok('ほかのタブで更新された明細と控えは上書きせず、手元の変更も保持する', guarded.every(Boolean));
   ok('画面のエラーが出ていない', errors.length === 0, errors.slice(0, 3).join(' / '));
 } catch (err) {
   ok('途中で止まらない', false, err.stack || err.message);
-} finally { await b.close(); }
+} finally { if (server) server.close(); await b.close(); }
 
 const outDir = path.join(root, 'tests', 'e2e-out'); fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'result.txt'), results.join('\n') + '\n');
