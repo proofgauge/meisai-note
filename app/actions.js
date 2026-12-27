@@ -105,19 +105,37 @@
   };
   // ---- 1つの入口: ファイルの種類を中身で見分ける
   App.queue = [];
-  App.handleFiles = function (files) { App.queue = App.queue.concat(Array.from(files || [])); App.nextQueued(); };
+  let reading = null;
+  App.handleFiles = function (files) {
+    if (App.wiping) return;
+    App.queue = App.queue.concat(Array.from(files || []));
+    App.nextQueued();
+  };
   App.nextQueued = async function () {
+    if (App.wiping || reading === App.readVersion) return;
     if (!$('#modal').hidden || App.tab === 'review' && App.review) return; // 今の確認が終わってから
     const f = App.queue.shift(); if (!f) return;
-    try { await processFile(f); } catch (err) { App.toast(f.name + ': ' + (err.message || err), 7000); App.nextQueued(); }
+    const version = App.readVersion;
+    reading = version;
+    try {
+      await processFile(f, version);
+    } catch (err) {
+      if (version !== App.readVersion) return;
+      App.toast(f.name + ': ' + (err.message || err), 7000);
+    } finally {
+      if (reading === version) reading = null;
+    }
+    if (version === App.readVersion && App.queue.length) App.nextQueued();
   };
-  async function processFile(f) {
+  async function processFile(f, version) {
     const ext = (f.name.match(/\.([a-z0-9]+)$/i) || [])[1] ? f.name.match(/\.([a-z0-9]+)$/i)[1].toLowerCase() : '';
     if (/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?|pdf)$/.test(ext) || /^image\//.test(f.type)) {
       App.modal('<h2>写真・PDF はこのノートでは直接読めません</h2><p>「' + e(f.name) + '」は写真か PDF です。次のどちらかで文字にしてから、もう一度入れてください。</p><ol class="steps"><li><b>読み取り係（このパソコンの中で読む）</b>: 配布の zip の「読み取り係」フォルダの「ここに画像を入れる」に入れて、meisai-ocr.exe をダブルクリック。できた「読み取り結果_日時.json」をここに入れます。</li><li><b>Grok で読む</b>: grok/SKILL.md を Grok Bot に読ませてから写真を送り、返ってきた文字を「貼り付ける」欄に貼ります。</li></ol><p><button class="btn" data-act="close">わかりました</button></p>', { label: '写真・PDF' });
       return;
     }
-    const d = MN.sjis.decode(await readFile(f));
+    const bytes = await readFile(f);
+    if (version !== App.readVersion) return;
+    const d = MN.sjis.decode(bytes);
     if (/^\s*[{\[]/.test(d.text)) return handleJson(d.text, f.name);
     let parsed = MN.statement.parseCSVText(d.text, App.state.year);
     if (!parsed.items.length) { const p2 = MN.statement.parsePaste(d.text, App.state.year); if (p2.items.length) parsed = p2; }
@@ -276,7 +294,17 @@
           case 'commitreview': App.commitReview(); break;
           case 'cancelreview': App.review = null; App.go('intake'); App.nextQueued(); break;
           case 'notemerge': { let r = null; App.snapshot('ノートを足す前'); App.mutate('「' + App._otherName + '」を足す操作', (st) => { r = MN.model.merge(st, App._other); return true; }, { noSnap: true }); App.close(); App.toast('明細 ' + r.txns + '件・口座 ' + r.accounts + '件・覚えた店 ' + r.rules + '件を足しました' + (r.dup ? '（同じ明細 ' + r.dup + '件は除きました）' : ''), 0, undoAction); App.nextQueued(); break; }
-          case 'notereplace': { App.snapshot('ノートを入れ替える前'); App.mutate('「' + App._otherName + '」への入れ替え', () => { App.state = App._other; App.state.settings.started = true; return true; }, { noSnap: true, render: false }); App.close(); App.go('home'); App.toast(App.state.year + '年のノートに入れ替えました。前のノートは「設定 → 前の状態に戻す」に控えがあります', 0, undoAction); App.nextQueued(); break; }
+          case 'notereplace': {
+            const saved = App.snapshot('ノートを入れ替える前');
+            App.mutate('「' + App._otherName + '」への入れ替え', () => {
+              App.state = App._other; App.state.settings.started = true; return true;
+            }, { noSnap: true, render: false });
+            App.close(); App.go('home');
+            const notice = saved ? '前のノートは「設定 → 前の状態に戻す」に控えがあります' :
+              '前の状態を保存できませんでした。元の内容が必要な場合は閉じる前に「戻る」を押してください';
+            App.toast(App.state.year + '年のノートに入れ替えました。' + notice, saved ? 0 : 9000, undoAction);
+            break;
+          }
           case 'rowmenu': { const row = t.closest('[data-menu]'); const r = t.getBoundingClientRect(); App.rowMenu(row, r.left - 160, r.bottom + 2, ''); break; }
           case 'detail': App.detail(id || t.closest('tr').dataset.id); break;
           case 'detailsave': { const memo = $('#d-memo').value.trim(), pat = $('#d-pat').value.trim(), mk = $('#d-med').value, amt = +$('#d-medamt').value || undefined, to = $('#d-to') ? $('#d-to').value : null, tax = $('#d-tax') ? $('#d-tax').value : null;

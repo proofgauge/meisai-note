@@ -53,11 +53,18 @@
   // ---- 保存: ブラウザの中（すぐ）・自動の控え（数分ごと）・ファイル（選んだときだけ）
   let saveTimer = null, fileTimer = null, lastSnapAt = 0, fileGeneration = 0, revision = 0, localFileId = null;
   let localVersion = null, conflict = false, localError = '';
+  App.readVersion = 0;
+  App.wiping = false;
+  function cancelReads() {
+    App.readVersion++;
+    App.queue = [];
+  }
   function canSave() {
-    if (conflict) return false;
+    if (conflict || App.wiping) return false;
     try { if (localStorage.getItem(KEY) === localVersion) return true; }
     catch (e) { return true; } // ブラウザ保存が制限されていてもファイルの保存は許可する
     conflict = true;
+    cancelReads();
     clearTimeout(saveTimer);
     // 他のタブが使っている保存先の登録は削除しない。
     localFileId = null;
@@ -71,7 +78,10 @@
   });
   App.changed = function (opts, switchesNote) {
     opts = opts || {};
-    if (switchesNote && canSave()) detachFile();
+    if (switchesNote) {
+      cancelReads();
+      if (canSave()) detachFile();
+    }
     revision++;
     const gen = fileGeneration;
     MN.guard.setOptions(App.state.settings.mask);
@@ -88,19 +98,23 @@
     // 保存先の印はブラウザの写しだけに付ける。ノートのファイルや控え・履歴には持ち出さない。
     const copy = localFileId ? { ...App.state, localFileId } : App.state;
     const data = MN.model.serialize(copy);
-    if (!canSave()) return;
+    if (!canSave()) return false;
     try {
-      if (localStorage.getItem(KEY) !== localVersion) { canSave(); return; }
+      if (localStorage.getItem(KEY) !== localVersion) { canSave(); return false; }
       localStorage.setItem(KEY, data);
       localVersion = data;
       localError = '';
     } catch (err) { localError = 'ブラウザに未保存です。控えをダウンロードしてください。'; App.toast('ブラウザの中に保存できませんでした。「控えをダウンロード」で保存してください', 8000); }
     header();
+    return !localError;
   }
   App.saveNow = saveLocal;
   // 控えも含めて完全に消す: ブラウザの中のノート・控え・自動保存の覚えを消し、戻る・進むの記録も消す（元に戻せない）
   App.wipeAll = async function () {
     if (!canSave()) return;
+    // IndexedDB の削除待ちにも、消去前のファイルは読み込ませない。
+    App.wiping = true;
+    cancelReads();
     clearTimeout(saveTimer);
     detachFile();
     try {
@@ -109,6 +123,7 @@
       localVersion = null;
       localError = '';
     } catch (e) {
+      App.wiping = false;
       localError = 'データの消去を完了できませんでした。ブラウザの保存設定を確認してください。';
       header();
       return;
@@ -123,16 +138,23 @@
     } catch (e) { /* 保存先の消去を確認できない場合は下で知らせる */ }
     App.hist = MN.history.createHistory(80);
     App.state = MN.model.create(new Date().getFullYear());
-    App.dirty = false; App.review = null; App.queue = []; App.tab = 'home';
+    App.dirty = false; App.review = null; App._other = null; App._otherName = null; App.tab = 'home';
+    App.wiping = false;
     App.close(); App.render();
     App.toast(forgotten ? '控えも含めて完全に消しました。はじめの画面に戻りました' : 'ノートと控えを消しました。保存先の登録の消去は確認できませんでした。', 6000);
   };
   App.snapshots = function () { try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); } catch (e) { return []; } };
   App.snapshot = function (label) {
-    if (!App.state || !App.state.txns || !canSave()) return;
-    lastSnapAt = Date.now();
+    if (!App.state || !App.state.txns || !canSave()) return false;
     let list = MN.history.addSnapshot(App.snapshots(), { at: now(), label: label || '自動', count: App.state.txns.length, year: App.state.year, data: MN.model.serialize(App.state) }, { recent: 20, daily: 14 });
-    for (let i = 0; i < 40; i++) { try { localStorage.setItem(SNAP_KEY, JSON.stringify(list)); return; } catch (e) { if (list.length <= 1) return; list = list.slice(1); } }
+    while (list.length) {
+      try {
+        localStorage.setItem(SNAP_KEY, JSON.stringify(list));
+        lastSnapAt = Date.now();
+        return true;
+      } catch (e) { list = list.slice(1); }
+    }
+    return false;
   };
   App.restoreSnapshot = function (at) {
     const s = App.snapshots().find((x) => x.at === at); if (!s) return;
@@ -160,7 +182,7 @@
   }
   function detachFile() {
     fileGeneration++; clearTimeout(fileTimer);
-    App.fileHandle = null; App.fileStatus = 'none'; App.lastFileSave = null;
+    App.fileHandle = null; App.fileStatus = 'none'; App.lastFileSave = null; App.lastDownload = null;
     if (localFileId) {
       localFileId = null;
       handleStore('readwrite', (store) => store.delete('fileHandle')).catch(() => {});
@@ -263,9 +285,12 @@
     } catch (e) { /* 保存先は選び直せる */ }
   }
   App.backup = function () {
+    if (App.wiping) return;
+    const savedLocally = !App.fileHandle && saveLocal();
     App.download('明細ノート_' + App.state.year + '_控え_' + U.localStamp().replace(/[-: ]/g, '').slice(0, 12) + '.json', new TextEncoder().encode(MN.model.serialize(App.state)), 'application/json');
-    if (App.fileStatus !== 'on') { App.lastFileSave = now(); App.dirty = false; }
-    header(); App.toast('控えを「ダウンロード」フォルダに保存しました');
+    App.lastDownload = now();
+    if (savedLocally) App.dirty = false;
+    refreshFileStatus(); App.toast('控えのダウンロードを始めました。保存先でファイルを確認してください');
   };
   // ---- 上の帯（戻る・進む・保存の状態・文字を大きく）とタブ
   App.useBiz = () => App.state.settings.mode !== 'household';
@@ -282,7 +307,7 @@
     if (App.fileHandle && App.fileStatus === 'on' && App.dirty) fs.innerHTML = '<span class="warnt">ファイルへの保存待ち</span>';
     else if (App.fileHandle && App.fileStatus === 'on') fs.innerHTML = '<span class="ok">● ファイルに自動保存中</span>' + (App.lastFileSave ? ' <span class="muted">' + App.lastFileSave.slice(11, 16) + '</span>' : '');
     else if (App.fileHandle && App.fileStatus === 'paused') fs.innerHTML = '<button class="btn small" data-act="resumefile">自動保存を再開</button>';
-    else fs.innerHTML = '<span class="' + (App.dirty && s.count ? 'warnt' : 'muted') + '">' + (App.lastFileSave ? '最後の控え ' + App.lastFileSave.slice(5, 16).replace('-', '/') : (s.count ? 'まだファイルに保存していません' : '')) + '</span>' + (s.count ? ' <button class="btn small" data-act="backup" title="今のノートをファイルに保存します（ダウンロード）">控えを保存</button>' : '');
+    else fs.innerHTML = '<span class="' + (App.dirty && s.count ? 'warnt' : 'muted') + '">' + (App.lastDownload ? '最後の控え（ダウンロード開始） ' + App.lastDownload.slice(5, 16).replace('-', '/') : (s.count ? 'まだファイルに保存していません' : '')) + '</span>' + (s.count ? ' <button class="btn small" data-act="backup" title="今のノートをファイルに保存します（ダウンロード）">控えを保存</button>' : '');
     if (localError) {
       if (conflict) fs.innerHTML = '';
       fs.innerHTML += '<span class="warnt" role="alert">' + localError + '</span> <button class="btn small" data-act="backup">控えをダウンロード</button>';
@@ -351,7 +376,9 @@
       }
     });
     window.addEventListener('beforeunload', (ev) => {
-      if (App.dirty && App.state && (conflict || App.fileHandle || App.state.txns.length)) { ev.preventDefault(); ev.returnValue = ''; return ''; }
+      if (App.dirty && App.state && !App.wiping && (!saveLocal() || App.fileHandle || App.state.txns.length)) {
+        ev.preventDefault(); ev.returnValue = ''; return '';
+      }
     });
     $('#modal').addEventListener('click', (ev) => { if (ev.target.id === 'modal') App.close(); });
     $('#undo').onclick = () => App.undo(); $('#redo').onclick = () => App.redo();
