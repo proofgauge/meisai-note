@@ -138,7 +138,11 @@ try {
   ok('「入れ替える」と今ある分はゴミ箱へ移り、入れる前の控えが残る', (await txCount()) === n4 && (await b.eval('App.state.trash.length')) === tr0 + aobaN && snaps1.some((l) => /を入れる前/.test(l)), 'trash ' + tr0 + '→' + (await b.eval('App.state.trash.length')) + ' ' + J(snaps1.slice(-3)));
 
   // 貼り付け
-  await b.click('[data-tab="intake"]'); await b.setValue('#paste', fs.readFileSync(ex('貼り付けの例.txt'), 'utf8'));
+  await b.click('[data-tab="intake"]');
+  const intakeHelp = await b.eval('document.querySelector("#main").innerText');
+  ok('貼り付けの練習は架空の見本で行い、外部送信を案内しない',
+    /架空の見本/.test(intakeHelp) && /外部サービスに送らない/.test(intakeHelp) && !/Grok Bot|SKILL[.]md/.test(intakeHelp));
+  await b.setValue('#paste', fs.readFileSync(ex('貼り付けの例.txt'), 'utf8'));
   await b.click('[data-act="paste"]'); await b.waitFor('!!document.querySelector("#pv-acct")');
   await b.click('[data-act="commitstmt"]'); await sleep(250);
   ok('明細を貼り付けて入れられる', (await txCount()) >= n4 + 4, 'n=' + (await txCount()));
@@ -158,7 +162,10 @@ try {
   // 写真をそのまま入れたら案内
   const img = path.join(work, 'レシートの写真.jpg'); fs.writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]));
   await intake([img]); await b.waitFor('!document.querySelector("#modal").hidden');
-  ok('写真をそのまま入れると、読み取り係・Grok の使い方を案内する', /直接読めません/.test(await modalText()) && /meisai-ocr/.test(await modalText()));
+  const imageHelp = await modalText();
+  ok('写真を選ぶと、本体だけで使える入力手順と別ソフトの注意を表示する',
+    /直接読めません/.test(imageHelp) && /CSV/.test(imageHelp) && /含まれません/.test(imageHelp) &&
+    /実行せず/.test(imageHelp) && /外部サービスに送らない/.test(imageHelp) && !/Grok Bot|SKILL[.]md/.test(imageHelp));
   await b.click('#modal-body [data-act="close"]');
 
   // Grok: 番号は伏せて入れる（はじかない）・形が違う物ははじく

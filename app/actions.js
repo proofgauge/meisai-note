@@ -129,8 +129,9 @@
   };
   async function processFile(f, version) {
     const ext = (f.name.match(/\.([a-z0-9]+)$/i) || [])[1] ? f.name.match(/\.([a-z0-9]+)$/i)[1].toLowerCase() : '';
-    if (/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?|pdf)$/.test(ext) || /^image\//.test(f.type)) {
-      App.modal('<h2>写真・PDF はこのノートでは直接読めません</h2><p>「' + e(f.name) + '」は写真か PDF です。次のどちらかで文字にしてから、もう一度入れてください。</p><ol class="steps"><li><b>読み取り係（このパソコンの中で読む）</b>: 配布の zip の「読み取り係」フォルダの「ここに画像を入れる」に入れて、meisai-ocr.exe をダブルクリック。できた「読み取り結果_日時.json」をここに入れます。</li><li><b>Grok で読む</b>: grok/SKILL.md を Grok Bot に読ませてから写真を送り、返ってきた文字を「貼り付ける」欄に貼ります。</li></ol><p><button class="btn" data-act="close">わかりました</button></p>', { label: '写真・PDF' });
+    if (/^(jpe?g|png|webp|heic|heif|gif|bmp|tiff?|pdf)$/.test(ext) || /^(?:image\/|application\/pdf(?:;|$))/i.test(f.type)) {
+      App.modal('<h2>写真・PDF はこのノートでは直接読めません</h2><p>「' + e(f.name) + '」は取り込んでいません。</p>' +
+        App.photoHelp + '<p><button class="btn" data-act="close">わかりました</button></p>', { label: '写真・PDF' });
       return;
     }
     const bytes = await readFile(f);
@@ -224,7 +225,7 @@
   }
   function importGrok(text) {
     const r = MN.grok.check(text, App.state.year);
-    if (!r.ok) { App.modal('<h2>この内容は入れられません</h2><p class="bad">' + r.errors.slice(0, 12).map(e).join('<br>') + '</p><p class="muted">Grok に grok/SKILL.md を読ませてから、もう一度読ませてください。</p><p><button class="btn" data-act="close">閉じる</button></p>'); return; }
+    if (!r.ok) { App.modal('<h2>この内容は入れられません</h2><p class="bad">' + r.errors.slice(0, 12).map(e).join('<br>') + '</p><p class="muted">元のファイルの形式と項目を確認してください。日付・支払先・金額を手で入力することもできます。</p><p><button class="btn" data-act="close">閉じる</button></p>'); return; }
     const cands = MN.grok.toCandidates(r.data).map((c) => Object.assign(c, { warnings: [], checks: [] }));
     App.openReview(cands, 'Grok が読んだ結果（' + cands.length + '件）', r.warnings.length ? ' ' + r.warnings.join(' / ') : '', 'grok');
   }
@@ -339,7 +340,7 @@
           case 'restoresnap': App.close(); App.restoreSnapshot(t.dataset.at); break;
           case 'lock': { const p = $('#lock-period').value; App.mutate((p.length === 4 ? p + '年' : (+p.slice(5)) + '月') + 'の締め', (st) => { MN.model.lock(st, p); return true; }); App.toast((p.length === 4 ? p + '年' : (+p.slice(5)) + '月') + 'を締めて鍵をかけました。変えるときは鍵を外してください', 0, undoAction); break; }
           case 'unlock': { const p = t.dataset.p; App.mutate((p.length === 4 ? p + '年' : (+p.slice(5)) + '月') + 'の鍵外し', (st) => { MN.model.unlock(st, p); return true; }); App.toast('鍵を外しました', 0, undoAction); break; }
-          case 'helpersettings': App.download('読み取り係の設定.json', new TextEncoder().encode(JSON.stringify({ format: 'meisai-ocr-settings', version: 1, mask: G.normalize(App.state.settings.mask), args: G.helperFlags(App.state.settings.mask) }, null, 1)), 'application/json'); App.toast('「読み取り係の設定.json」を保存しました。meisai-ocr.exe と同じフォルダに置いてください', 7000); break;
+          case 'helpersettings': App.download('読み取り係の設定.json', new TextEncoder().encode(JSON.stringify({ format: 'meisai-ocr-settings', version: 1, mask: G.normalize(App.state.settings.mask), args: G.helperFlags(App.state.settings.mask) }, null, 1)), 'application/json'); App.toast('「読み取り係の設定.json」のダウンロードを開始しました。別ソフトをお持ちの場合は保存先を確認してください', 7000); break;
           case 'addacct': App.modal('<h2>口座・カードを足す</h2>' + accountPicker('na', 'bank') + '<p class="row"><button class="btn" data-act="saveacct">足す</button><button class="btn ghost" data-act="close">やめる</button></p>', { label: '口座・カードを足す' }); $('#na').value = '__new'; wirePicker('na'); break;
           case 'saveacct': { const ok = App.mutate('口座・カードの追加', (st) => { resolvePicker(st, 'na'); return true; }); if (ok) App.close(); break; }
           case 'delacct': { const aid = t.closest('tr').dataset.aid; App.mutate('「' + App.acctName(aid) + '」の削除', (st) => { st.accounts = st.accounts.filter((a) => a.id !== aid); return true; }); App.toast('口座を消しました', 0, undoAction); break; }

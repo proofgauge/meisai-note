@@ -4,6 +4,10 @@
   const App = window.App, U = MN.util, C = MN.categories, G = MN.guard, $ = App.$, $$ = App.$$;
   const e = U.esc, yen = U.fmtYen, term = (a, b) => App.term(a, b);
   // ---- 入れる
+  // 入力画面とファイル選択後の案内を共通にする。HTML 単体でも使える手段を先に示す。
+  App.photoHelp = '<p>日付・支払先・金額を「コピーして貼り付ける」に入力するか、CSV を選んでください。追加のソフトは不要です。</p>' +
+    '<p><strong>写真や明細を外部サービスに送らないでください。</strong>外部へ送った内容には、このノートの伏せ字設定は適用されません。</p>' +
+    '<p class="muted small">「読み取り係」（meisai-ocr.exe）は Windows 用の別ソフトです。体験版や HTML 単体には含まれません。Windows の警告が出たら実行せず、上の方法を使ってください。すでに読み取り結果の JSON があれば「ファイルを選ぶ」から開けます。</p>';
   App.screens.intake = function () {
     const st = App.state;
     const batches = st.batches.slice(-6).reverse().map((b) => '<tr><td>' + e(b.at.replace('T', ' ')) + '</td><td>' + e(b.label || b.source) + '</td><td class="num">' + b.count + '件</td><td><button class="btn small ghost" data-act="undobatch" data-bid="' + e(b.id) + '">この取り込みを取り消す</button></td></tr>').join('');
@@ -11,9 +15,8 @@
       '<div class="drop" id="drop" tabindex="0" role="button" aria-label="ファイルを選ぶ。ここにドラッグしても入れられます" data-act="pickany"><div class="dropicon" aria-hidden="true">📄</div><b>ここにファイルをドラッグするか、<br>下のボタンを押して選んでください</b>' +
       '<span class="muted">銀行・カードの明細（CSV）、レシートの読み取り結果、保存したノート、どれでも同じ場所で大丈夫です。種類は自動で見分けます。</span>' +
       '<span class="btn bigish">ファイルを選ぶ</span></div></div>' +
-      '<div class="card"><h2>コピーして貼り付ける</h2><p class="muted">ネットバンキングの明細の表をコピーして貼り付けるか、「11/3 スーパーみどり 1,234」のように1行ずつ書きます。入金は「+285,000」。Grok が返した文字（{ で始まる）もここに貼れます。</p><textarea id="paste" aria-label="貼り付ける欄" placeholder="11/3 スーパーみどり 1,234&#10;11/25 給与 +285,000"></textarea><p class="row"><button class="btn" data-act="paste">貼り付けた内容を読む</button><button class="btn ghost" data-act="addmanual">＋ 1件だけ手で入れる</button></p></div>' +
-      '<div class="card"><h2>レシートや明細の写真・PDF は</h2><p>写真や PDF は、このノートでは直接読めません。次のどちらかで文字にしてから、上の場所に入れます。</p><ol class="steps"><li><b>読み取り係（このパソコンの中で読む）</b>: 配布の zip の「読み取り係」フォルダの「ここに画像を入れる」に写真を入れ、<b>meisai-ocr.exe</b> をダブルクリック。できた「読み取り結果_日時.json」を上に入れます。通信しません。</li><li><b>Grok で読む</b>: grok/SKILL.md を Grok Bot に読ませてから写真を送り、返ってきた文字を上の「貼り付ける」欄に貼ります。写真は Grok に渡ります。</li></ol>' +
-      '<p class="muted small">読み取り係も、「設定 → 番号を伏せる」と同じ伏せ方を使えます（設定の画面で「読み取り係用の設定ファイル」を保存して、meisai-ocr.exe の横に置きます）。</p></div>' +
+      '<div class="card"><h2>コピーして貼り付ける</h2><p class="muted">試すときは架空の見本だけを使ってください。「11/3 スーパーみどり 1,234」のように1行ずつ書くか、表を貼り付けます。入金は「+285,000」。取り込み用の JSON も貼れます。</p><textarea id="paste" aria-label="貼り付ける欄" placeholder="11/3 スーパーみどり 1,234&#10;11/25 給与 +285,000"></textarea><p class="row"><button class="btn" data-act="paste">貼り付けた内容を読む</button><button class="btn ghost" data-act="addmanual">＋ 1件だけ手で入れる</button></p></div>' +
+      '<div class="card"><h2>写真・PDF はこのノートでは直接読めません</h2>' + App.photoHelp + '</div>' +
       (batches ? '<div class="card"><h2>最近入れた明細</h2><table><tbody>' + batches + '</tbody></table><p class="muted small">取り消した明細はゴミ箱に入り、あとから戻せます。</p></div>' : '');
   };
   App.after.intake = function () {
@@ -62,7 +65,7 @@
     return '<div class="card" id="masksec"><h2>番号を伏せる</h2><p class="muted">明細やレシートに大事な番号が写っていたら、入れるときに自動で「＊＊＊＊」にします。種類ごとに伏せ方を選べます。</p>' +
       '<table class="masktbl"><tbody>' + G.TYPES.map((t) => '<tr><th scope="row"><label for="mask-' + t.id + '">' + e(t.label) + '</label><div class="muted small">' + e(t.help) + '</div></th><td><select id="mask-' + t.id + '" data-mask="' + t.id + '">' + G.MODES.map((m) => '<option value="' + m + '"' + (o[t.id] === m ? ' selected' : '') + '>' + e(G.MODE_LABEL[m]) + '</option>').join('') + '</select></td></tr>').join('') + '</tbody></table>' +
       '<p class="muted small">インボイスの登録番号（T＋13桁）・商品のバーコード番号・取引番号は伏せません。伏せた番号は元に戻せません。マイナンバーや暗証番号そのものは、国の申請のサイト（e-Tax・マイナポータル）でだけ使ってください。</p>' +
-      '<p class="row"><button class="btn small ghost" data-act="helpersettings">読み取り係用の設定ファイルを保存</button><span class="muted small">保存した「読み取り係の設定.json」を meisai-ocr.exe の横に置くと、写真の読み取りでも同じ伏せ方になります。</span></p></div>';
+      '<p class="row"><button class="btn small ghost" data-act="helpersettings">読み取り係用の設定ファイルを保存</button><span class="muted small">別ソフトの「読み取り係」をお持ちの方向けです。設定ファイルを保存するだけでは写真を読み取れません。</span></p></div>';
   }
   App.fileRow = function () {
     return App.fileApi() ? (App.fileHandle && App.fileStatus === 'on' ? '<p class="okbox">● 「' + e(App.fileHandle.name || 'ファイル') + '」に自動で保存しています' + (App.lastFileSave ? '（最後 ' + e(App.lastFileSave.slice(11, 16)) + '）' : '') + '。 <button class="btn small ghost" data-act="choosefile">別のファイルにする</button></p>' : '<p class="row"><button class="btn" data-act="choosefile">ファイルに自動で保存する</button><span class="muted small">保存先を一度選ぶと、変えるたびにそのファイルへ自動で保存します。</span></p>') : '<p class="muted">このブラウザはファイルへの自動保存に対応していません（Chrome・Edge なら使えます）。ときどき「控えをダウンロード」で保存してください。</p>';

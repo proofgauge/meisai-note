@@ -45,7 +45,7 @@ function session() {
     setTimeout() {}, clearTimeout() {}, scrollTo() {}, addEventListener(type, fn) { events[type] = fn; }
   };
   win.window = win;
-  for (const name of ['core.js', 'actions.js']) {
+  for (const name of ['core.js', 'screens2.js', 'actions.js']) {
     runInNewContext(readFileSync(require.resolve('../app/' + name), 'utf8'), win);
   }
   const A = win.App;
@@ -140,3 +140,25 @@ test('最後の行を消してすぐ閉じるときにも端末に反映する',
   events.beforeunload({ preventDefault() {} });
   assert.deepEqual(JSON.parse(records.get(KEY)).txns, []);
 });
+
+for (const attachment of [
+  { name: '見本.PDF', type: '' },
+  { name: '拡張子なし', type: 'application/pdf' },
+  { name: '仮の明細.csv', type: 'image/png' }
+]) {
+  test('添付ファイルを読み込む前に本体だけで使える手段を表示する ' + attachment.name, async () => {
+    const { A, reads, records, el } = session();
+    const before = [...records];
+    A.handleFiles([attachment]);
+    await tick();
+    assert.equal(reads.length, 0);
+    assert.deepEqual([...records], before);
+    assert.equal(el('#modal').hidden, false);
+    const html = el('#modal-body').innerHTML;
+    assert.ok(html.includes(attachment.name));
+    assert.match(html, /コピーして貼り付ける/);
+    assert.match(html, /外部サービスに送らない/);
+    assert.match(html, /実行せず/);
+    assert.doesNotMatch(html, /SKILL[.]md|Grok Bot|ダブルクリック/);
+  });
+}
